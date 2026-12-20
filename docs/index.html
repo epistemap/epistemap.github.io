@@ -3,44 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>epistemap: network maps of knowledge clusters</title>
-  <meta name="description" content="Explore connections among researchers whose OpenAlex profiles list a topic, worldwide or at one institution.">
+  <title>Epistemap · Researcher networks</title>
   <style>
-    :root { color-scheme: light; --text: #191919; --muted: #666666; --accent: #353535; }
-    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--text); }
-    header, footer { max-width: 72rem; margin: 0 auto; padding: 1rem; }
-    h1 { margin: 0; font-size: 1.6rem; }
-    header p { margin: .25rem 0 .5rem; color: var(--muted); }
-    nav a { margin-right: 1rem; color: var(--accent); }
-    iframe { display: block; width: 100%; height: calc(100vh - 10rem); min-height: 640px; border: 0; }
-    footer { color: var(--muted); font-size: .875rem; }
+    body {
+      margin: 0;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: #fbfbfb;
+      font: 15px system-ui, sans-serif;
+    }
+    nav {
+      display: flex;
+      justify-content: center;
+      gap: 1.25rem;
+      padding: .65rem 1rem;
+      border-bottom: 1px solid #d4d4d4;
+    }
+    nav a { color: #353535; }
+    iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
   </style>
 </head>
 <body>
-  <header>
-    <h1>epistemap</h1>
-    <p>Explore researchers whose profiles list a topic, worldwide or at one institution. See how
-       their other research topics connect. Data from <a href="https://openalex.org">OpenAlex</a>.</p>
-    <nav aria-label="Site">
-      <a id="full" href="https://epistemap.streamlit.app">Open full screen</a>
-      <a href="https://github.com/epistemap/epistemap.github.io">Code</a>
-      <a href="methods.html">Methods</a>
-      <a href="privacy.html">Privacy</a>
-    </nav>
-  </header>
-  <iframe id="app" title="epistemap app"></iframe>
-  <footer>Data from OpenAlex (CC0). The app sleeps after 12 hours without visitors. Follow the prompt to wake it.</footer>
+  <nav aria-label="Site">
+    <a href="methods.html">Methods</a>
+    <a href="privacy.html">Privacy</a>
+  </nav>
+
+  <iframe id="app" title="Epistemap researcher networks" allow="clipboard-write"></iframe>
+
   <script>
-    const fullLink = document.getElementById("full");
-    const app = new URL(fullLink.href);
+    const app = new URL("https://epistemap.up.railway.app/");
     const params = new URLSearchParams(location.search);
     const topics = params.get("topics");
     const inst = params.get("inst");
-    if (topics && /^T\d+(,T\d+){0,9}$/.test(topics)) app.searchParams.set("topics", topics);
-    if (inst && /^I\d+$/.test(inst)) app.searchParams.set("inst", inst);
-    fullLink.href = app.toString();
+
+    if (topics && /^T\d+(,T\d+){0,9}$/.test(topics)) {
+      app.searchParams.set("topics", topics);
+    }
+    if (inst && /^I\d+$/.test(inst)) {
+      app.searchParams.set("inst", inst);
+    }
     app.searchParams.set("embed", "true");
-    document.getElementById("app").src = app.toString();
+    document.getElementById("app").src = app.href;
   </script>
 </body>
 </html>
