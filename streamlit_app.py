@@ -110,7 +110,7 @@ st.write("")
 st.markdown("Find connections across research topics and institutions.")
 st.write("")
 
- (TOPICS, TOPIC_FINDER), (INSTITUTIONS, INST_FINDER) = shipped("topics"), shipped("institutions")
+(TOPICS, TOPIC_FINDER), (INSTITUTIONS, INST_FINDER) = shipped("topics"), shipped("institutions")
 if not TOPICS or not INSTITUTIONS:
     st.error(
         "data/topics.csv or data/institutions.csv is missing: run notebooks/update_lists.ipynb."
