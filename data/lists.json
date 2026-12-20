@@ -1,0 +1,7 @@
+{
+  "updated": "2026-12-20",
+  "source": "OpenAlex API: /topics, and /institutions with works_count > 0",
+  "topics": 4516,
+  "institutions": 135250,
+  "cost_usd": 0.07
+}

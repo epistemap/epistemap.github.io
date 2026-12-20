@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Methods · epistemap</title>
+  <style>
+    :root { color-scheme: light; --text: #191919; --muted: #666666; --accent: #353535; }
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--text); }
+    header, main, footer { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    main { max-width: 48rem; }
+    a { color: var(--accent); }
+    nav a { margin-right: 1rem; }
+    footer { color: var(--muted); font-size: .875rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <nav aria-label="Site">
+      <a href="index.html">Map</a>
+      <a href="methods.html" aria-current="page">Methods</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </header>
+  <main>
+    <h1>How epistemap makes a map</h1>
+    <p>Choose up to 10 topics and optionally an institution. The map groups connected researchers
+       by research interests. Select a node or a researcher’s name in the Data tab to open the
+       researcher's profile.</p>
+
+    <h2>Which researchers appear</h2>
+    <p>OpenAlex must list at least one selected topic among the author profile's top topics. The
+       counts for the selected topics must add up to at least two. The counts come from the
+       author's full publication record in OpenAlex.</p>
+    <p>For an institution map, the app uses the last known affiliations OpenAlex lists, including
+       the institution's sub-units. It checks at most 1,000 candidate profiles, ordered by total
+       works in OpenAlex. For a worldwide map, it starts with up to 200 authors from an OpenAlex
+       grouping of works on the selected topics and applies the profile criteria to them.</p>
+    <p>The app takes up to 150 qualifying profiles, ordered by the sum of their selected-topic
+       counts. The map and Data tab show the researchers with at least one retained link. A
+       qualifying researcher can be absent if the app finds no sufficiently similar neighbour.
+       Node size represents the selected-topic count.</p>
+
+    <h2>What a link or community means</h2>
+    <p>Each researcher is represented by their other top topics and by the subfields of those
+       topics at half weight. Topics shared by many people carry less weight. A topic shared by
+       everyone in the sample carries zero weight. The app compares these weighted profiles
+       using cosine similarity. The score runs from 0 (no weighted overlap) to 1 (the same
+       weighted topic mix). The score describes topical similarity. Joint publications can
+       provide separate evidence of collaboration.</p>
+    <p>The five-neighbour limit keeps dense areas readable. The cutoff of 0.15 filters out
+       weak overlaps. These are visualization settings. A link appears if either
+       researcher picks the other among their five strongest qualifying neighbours, so a person
+       can have more than five visible links. Hover over or tap a link to see its cosine similarity
+       score and up to three topics or subfields that contributed most to the connection.</p>
+    <p>Louvain grouping detects communities. The legend names the largest communities by their
+       most distinctive topics or subfields and shows smaller communities in gray. ForceAtlas2
+       positions the nodes. A shared link reruns the same selection, and
+       its map can evolve as OpenAlex updates profiles and works.</p>
+
+    <h2>Interpreting the data</h2>
+    <ul>
+      <li>OpenAlex assigns topics to works with a classifier. It can take time for a new area of
+          work to become one of an author's top topics.</li>
+      <li>OpenAlex takes affiliations from the most recent publication year with an institution
+          on record. The researcher table shows all affiliations OpenAlex lists for that year.
+          Recent moves can take time to appear, and publication metadata can contain errors.</li>
+      <li>Search suggestions use periodically refreshed topic and institution lists. Shared links
+          can open an institution added since the last refresh using its
+          OpenAlex ID. Topic IDs resolve against the bundled topic list.</li>
+      <li>OpenAlex groups works into author profiles automatically. A person's works can be split
+          across profiles, or works can be assigned to the wrong person. Authors can
+          <a href="https://help.openalex.org/how-to/fixing-authors/">correct their profiles in OpenAlex</a>.</li>
+    </ul>
+  </main>
+  <footer>Data from <a href="https://openalex.org">OpenAlex</a> (CC0).</footer>
+</body>
+</html>

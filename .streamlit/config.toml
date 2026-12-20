@@ -1,0 +1,28 @@
+[theme]
+base = "light"
+primaryColor = "#353535"
+backgroundColor = "#fbfbfb"
+secondaryBackgroundColor = "#f1f1f1"
+textColor = "#212121"
+linkColor = "#404040"
+borderColor = "#d4d4d4"
+codeBackgroundColor = "#f4f4f4"
+blueColor = "#535353"
+redColor = "#414141"
+dataframeHeaderBackgroundColor = "#f1f1f1"
+dataframeHeaderTextColor = "#353535"
+dataframeBorderColor = "#dddddd"
+font = "sans-serif"
+headingFont = "serif"
+headingFontSizes = ["2.75rem"]
+headingFontWeights = [650]
+baseRadius = "6px"
+showWidgetBorder = true
+paddingTop = "1.75rem"
+paddingBottom = "2rem"
+
+[client]
+toolbarMode = "minimal"           # no developer menu for visitors
+
+[browser]
+gatherUsageStats = false

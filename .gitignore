@@ -1,0 +1,16 @@
+.streamlit/secrets.toml
+
+# Local agent configuration
+/.agents/
+/.claude/
+/.codex/
+AGENTS.md
+CLAUDE.md
+
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+tests/fixtures/*.json.gz

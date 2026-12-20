@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>epistemap: network maps of knowledge clusters</title>
+  <meta name="description" content="Explore connections among researchers whose OpenAlex profiles list a topic, worldwide or at one institution.">
+  <style>
+    :root { color-scheme: light; --text: #191919; --muted: #666666; --accent: #353535; }
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--text); }
+    header, footer { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    header p { margin: .25rem 0 .5rem; color: var(--muted); }
+    nav a { margin-right: 1rem; color: var(--accent); }
+    iframe { display: block; width: 100%; height: calc(100vh - 10rem); min-height: 640px; border: 0; }
+    footer { color: var(--muted); font-size: .875rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>epistemap</h1>
+    <p>Explore researchers whose profiles list a topic, worldwide or at one institution. See how
+       their other research topics connect. Data from <a href="https://openalex.org">OpenAlex</a>.</p>
+    <nav aria-label="Site">
+      <a id="full" href="https://epistemap.streamlit.app">Open full screen</a>
+      <a href="https://github.com/epistemap/epistemap.github.io">Code</a>
+      <a href="methods.html">Methods</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </header>
+  <iframe id="app" title="epistemap app"></iframe>
+  <footer>Data from OpenAlex (CC0). The app sleeps after 12 hours without visitors. Follow the prompt to wake it.</footer>
+  <script>
+    const fullLink = document.getElementById("full");
+    const app = new URL(fullLink.href);
+    const params = new URLSearchParams(location.search);
+    const topics = params.get("topics");
+    const inst = params.get("inst");
+    if (topics && /^T\d+(,T\d+){0,9}$/.test(topics)) app.searchParams.set("topics", topics);
+    if (inst && /^I\d+$/.test(inst)) app.searchParams.set("inst", inst);
+    fullLink.href = app.toString();
+    app.searchParams.set("embed", "true");
+    document.getElementById("app").src = app.toString();
+  </script>
+</body>
+</html>
