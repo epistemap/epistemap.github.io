@@ -116,14 +116,19 @@ def test_build_map_submits_both_filters_together(monkeypatch):
     assert at.session_state["topics"] == ["T11147"]
     assert at.session_state["topic_box"]["result"] is None  # ready for the next topic
     at = pick(at, "inst_box", "I887064364")
-    assert at.session_state["inst"] == "I887064364" and at.pills(key="i-I887064364")
+    at = pick(at, "inst_box", "I1")
+    assert at.session_state["inst"] == ["I887064364", "I1"]
+    assert at.pills(key="i-I887064364-I1")
     assert not at.tabs and not at.query_params and not calls
 
     at.button(key="build-map").click().run()
     assert not at.exception
-    assert calls == [(["T11147"], "I887064364")]
+    assert calls == [(["T11147"], ("I1", "I887064364"))]
     assert len(researcher_table(at)["rows"]) == 30
-    assert at.query_params == {"topics": "T11147", "inst": "I887064364"}
+    assert at.query_params == {"topics": "T11147", "inst": "I887064364,I1"}
+    assert at.get("code")[0].proto.code_text == (
+        "https://epistemap.github.io/?topics=T11147&inst=I887064364,I1"
+    )
 
 
 def test_researcher_table_shows_all_openalex_affiliations(monkeypatch):
@@ -146,16 +151,18 @@ def test_removing_chips_keeps_the_last_results_until_the_next_build(monkeypatch)
     def unexpected_query(self, topics, institution):
         pytest.fail("OpenAlex should not be queried while editing filters")
 
-    at = app(topics="T11147,T10557", inst="I1")
+    at = app(topics="T11147,T10557", inst="I1,I2")
     previous_table = researcher_table(at)
     previous_link = at.get("code")[0].proto.code_text
     st.cache_data.clear()
     monkeypatch.setattr(OpenAlex, "authors_at", unexpected_query)
     at.pills(key="t-T11147-T10557").set_value("T10557").run()
     assert not at.exception and at.session_state["topics"] == ["T11147"]
-    at.pills(key="i-I1").set_value("I1").run()
-    assert at.session_state["inst"] is None
-    assert at.query_params == {"topics": "T11147,T10557", "inst": "I1"}
+    at.pills(key="i-I1-I2").set_value("I1").run()
+    assert at.session_state["inst"] == ["I2"]
+    at.pills(key="i-I2").set_value("I2").run()
+    assert not at.session_state["inst"]
+    assert at.query_params == {"topics": "T11147,T10557", "inst": "I1,I2"}
     assert researcher_table(at) == previous_table
     assert at.get("code")[0].proto.code_text == previous_link
 
@@ -171,10 +178,10 @@ def test_shared_link_to_an_institution_newer_than_the_list_still_works():
     assert not at.exception
     assert at.pills(key="i-I555").options == ["Small place I555  :material/close:"]
     at = pick(at, "topic_box", "T10557")  # a rerun keeps it
-    assert not at.exception and at.session_state["inst"] == "I555"
+    assert not at.exception and at.session_state["inst"] == ["I555"]
 
 
-def test_topic_sets_share_the_cache_across_links(monkeypatch):
+def test_topic_and_institution_sets_share_the_cache_across_links(monkeypatch):
     calls = []
 
     def fetch(self, topics, institution):
@@ -182,13 +189,15 @@ def test_topic_sets_share_the_cache_across_links(monkeypatch):
         return len(AUTHORS), AUTHORS
 
     monkeypatch.setattr(OpenAlex, "authors_at", fetch)
-    first = app(topics="T11147,T10557,T11147", inst="I1")
-    second = app(topics="T10557,T11147", inst="I1")
+    first = app(topics="T11147,T10557,T11147", inst="I1,I2,I1")
+    second = app(topics="T10557,T11147", inst="I2,I1")
 
     assert not first.exception and not second.exception
     assert first.session_state["topics"] == ["T11147", "T10557"]
     assert second.session_state["topics"] == ["T10557", "T11147"]
-    assert calls == [(["T10557", "T11147"], "I1")]
+    assert first.session_state["inst"] == ["I1", "I2"]
+    assert second.session_state["inst"] == ["I2", "I1"]
+    assert calls == [(["T10557", "T11147"], ("I1", "I2"))]
 
 
 def test_a_map_without_links_reports_eligible_researchers(monkeypatch):

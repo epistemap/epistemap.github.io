@@ -22,13 +22,13 @@
     const app = new URL("https://epistemap.up.railway.app/");
     const params = new URLSearchParams(location.search);
     const topics = params.get("topics");
-    const inst = params.get("inst");
+    const institutions = (params.get("inst") ?? "").split(",").filter(id => /^I[0-9]+$/.test(id));
 
     if (topics && /^T\d+(,T\d+){0,9}$/.test(topics)) {
       app.searchParams.set("topics", topics);
     }
-    if (inst && /^I\d+$/.test(inst)) {
-      app.searchParams.set("inst", inst);
+    if (institutions.length) {
+      app.searchParams.set("inst", [...new Set(institutions)].slice(0, 100).join(","));
     }
     app.searchParams.set("embed", "true");
     document.getElementById("app").src = app.href;

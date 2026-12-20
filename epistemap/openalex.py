@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,6 +29,7 @@ PAGE = 200  # list paging supports 100, with 200 still accepted
 MAX_GROUPS = 200  # use one count-ordered page for the worldwide candidate pool
 OR_MAX = 100  # most OR'd values in one filter
 MAX_TOPICS = 10  # more OR'd topics.id values slow the key down to 1 request/second
+MAX_INSTITUTIONS = OR_MAX
 MAX_AUTHORS = 1000  # an institution map reads at most this many author records (5 calls)
 
 
@@ -49,11 +50,12 @@ def short_id(value: str | None) -> str | None:
     return value.rsplit("/", 1)[-1] if value else None
 
 
-def author_filter(topic_ids: list[str], institution_id: str | None) -> str:
-    """Authors with any of the topics among their top topics, at the institution now."""
+def author_filter(topic_ids: list[str], institution_id: Sequence[str] | None) -> str:
+    """Authors matching any selected topic and, when specified, any selected institution."""
     parts = ["topics.id:" + "|".join(topic_ids)]
     if institution_id:  # lineage: the institution and its sub-units
-        parts.append(f"last_known_institutions.lineage:{institution_id}")
+        ids = (institution_id,) if isinstance(institution_id, str) else institution_id
+        parts.append("last_known_institutions.lineage:" + "|".join(ids))
     return ",".join(parts)
 
 
@@ -152,9 +154,9 @@ class OpenAlex:
 
     # The researchers ----------------------------------------------------------
     def authors_at(
-        self, topic_ids: list[str], institution_id: str, max_authors: int = MAX_AUTHORS
+        self, topic_ids: list[str], institution_id: Sequence[str], max_authors: int = MAX_AUTHORS
     ) -> tuple[int, list[dict]]:
-        """(count, author records) for an institution: one call per 200 people."""
+        """(count, author records) across selected institutions: one call per 200 people."""
         flt = author_filter(topic_ids, institution_id)
 
         def page(n: int) -> dict:

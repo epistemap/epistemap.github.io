@@ -1,8 +1,8 @@
 # epistemap.github.io
 Network maps of knowledge clusters
 
-Epistemap maps researchers whose OpenAlex profiles list selected topics, worldwide or at one
-institution. Connections show similarities in their other topics. Each researcher’s name in the
+Epistemap maps researchers whose OpenAlex profiles list selected topics, worldwide or across
+selected institutions. Connections show similarities in their other topics. Each researcher’s name in the
 table links to their OpenAlex profile.
 
 - [Website](https://epistemap.github.io/)
@@ -28,7 +28,7 @@ PYTHONPATH=. streamlit run tests/offline_app.py
 The [offline example map](http://localhost:8501/?topics=T11147&inst=I1) shows 30 fictional
 researchers. It runs without a key.
 
-Choose your topics and an optional institution, then select **Build map**. Select a node to open
+Choose your topics and any institutions to include, then select **Build map**. Select a node to open
 its OpenAlex profile. Hover over a link to see the shared topics and similarity score. Open
 **Data** to see the researchers on the map. Use **Download CSV** or **Share results** below the tabs.
 

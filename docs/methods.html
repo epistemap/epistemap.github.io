@@ -25,7 +25,7 @@
   </header>
   <main>
     <h1>How epistemap makes a map</h1>
-    <p>Choose up to 10 topics and optionally an institution. The map groups connected researchers
+    <p>Choose up to 10 topics and optionally select institutions. The map groups connected researchers
        by research interests. Select a node or a researcher’s name in the Data tab to open the
        researcher's profile.</p>
 
@@ -33,10 +33,11 @@
     <p>OpenAlex must list at least one selected topic among the author profile's top topics. The
        counts for the selected topics must add up to at least two. The counts come from the
        author's full publication record in OpenAlex.</p>
-    <p>For an institution map, the app uses the last known affiliations OpenAlex lists, including
-       the institution's sub-units. It checks at most 1,000 candidate profiles, ordered by total
-       works in OpenAlex. For a worldwide map, it starts with up to 200 authors from an OpenAlex
-       grouping of works on the selected topics and applies the profile criteria to them.</p>
+    <p>The institution filter matches last known OpenAlex affiliations at any selected
+       institution or its sub-units. The app checks at most 1,000 candidate profiles across the
+       selection, ordered by total works in OpenAlex.
+       For a worldwide map, it starts with up to 200 authors from an OpenAlex grouping of works on
+       the selected topics and applies the profile criteria to them.</p>
     <p>The app takes up to 150 qualifying profiles, ordered by the sum of their selected-topic
        counts. The map and Data tab show the researchers with at least one retained link. A
        qualifying researcher can be absent if the app finds no sufficiently similar neighbour.

@@ -8,6 +8,9 @@ def test_author_filter():
     assert oa.author_filter(["T1", "T2"], "I9") == (
         "topics.id:T1|T2,last_known_institutions.lineage:I9"
     )
+    assert oa.author_filter(["T1", "T2"], ("I9", "I10")) == (
+        "topics.id:T1|T2,last_known_institutions.lineage:I9|I10"
+    )
     assert oa.author_filter(["T1"], None) == "topics.id:T1"
 
 
@@ -37,10 +40,15 @@ def test_207_people_is_two_calls(monkeypatch):
     assert count == 207 and len({a["id"] for a in found}) == 207 and sorted(calls) == [1, 2]
 
 
-def test_huge_institutions_stop_at_the_cap(monkeypatch):
+def test_combined_institutions_share_one_paging_cap(monkeypatch):
     get, calls = fake_api(5000)
-    monkeypatch.setattr(oa.OpenAlex, "get", get)
-    count, found = oa.OpenAlex().authors_at(["T1"], "I1")
+
+    def get_combined(self, path, **params):
+        assert params["filter"] == "topics.id:T1,last_known_institutions.lineage:I1|I2"
+        return get(self, path, **params)
+
+    monkeypatch.setattr(oa.OpenAlex, "get", get_combined)
+    count, found = oa.OpenAlex().authors_at(["T1"], ("I1", "I2"))
     assert count == 5000 and len(found) == oa.MAX_AUTHORS and len(calls) == 5
 
 

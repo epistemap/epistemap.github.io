@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 
 import streamlit as st
 from requests.exceptions import RequestException
@@ -13,6 +14,7 @@ from epistemap import lists
 from epistemap import network as nw
 from epistemap.map_view import show_network
 from epistemap.openalex import (
+    MAX_INSTITUTIONS,
     MAX_TOPICS,
     BudgetExhausted,
     OpenAlex,
@@ -26,7 +28,7 @@ st.set_page_config(
 SITE = "https://epistemap.github.io"
 DAY = dt.timedelta(days=1)
 TOPIC_SUGGESTIONS = 30
-# Fixed map settings: users only choose topics and an institution.
+# Fixed map settings: users only choose topics and institutions.
 MIN_WORKS = 2  # works on the chosen topics, from the person's own OpenAlex record
 MAX_NODES = 150  # people on the map, most works on the topics first
 LINKS = 5  # each person's most similar colleagues
@@ -63,25 +65,25 @@ def name_of(entity_id: str) -> str:
 
 
 @st.cache_data(ttl=7 * DAY, max_entries=500, show_spinner=False)
-def researchers(topics: tuple[str, ...], inst: str | None) -> list[dict]:
-    if inst:  # $0.0001 per 200 people
-        _, authors = client().authors_at(list(topics), inst)
+def researchers(topics: tuple[str, ...], institutions: tuple[str, ...]) -> list[dict]:
+    if institutions:  # $0.0001 per 200 people
+        _, authors = client().authors_at(list(topics), institutions)
         return authors
     return client().authors_worldwide(list(topics))  # $0.0003
 
 
 @st.cache_data(ttl=7 * DAY, max_entries=500, show_spinner=False)
-def network(topics: tuple[str, ...], inst: str | None):
-    authors = researchers(topics, inst)
+def network(topics: tuple[str, ...], institutions: tuple[str, ...]):
+    authors = researchers(topics, institutions)
     topic_ids = set(topics)
     members = nw.select_members(authors, topic_ids, MIN_WORKS, max_nodes=MAX_NODES)
     return nw.build_graph(members, topic_ids, k=LINKS, min_sim=MIN_SIM), bool(members)
 
 
-def load_map(topics: tuple[str, ...], inst: str | None):
+def load_map(topics: tuple[str, ...], institutions: tuple[str, ...]):
     with st.spinner("Loading the map..."):
         try:
-            graph, has_members = network(tuple(sorted(topics)), inst)
+            graph, has_members = network(tuple(sorted(topics)), tuple(sorted(institutions)))
             return graph, has_members, None
         except BudgetExhausted as error:
             message = "This app has used its daily OpenAlex budget."
@@ -93,9 +95,18 @@ def load_map(topics: tuple[str, ...], inst: str | None):
     return None, False, message
 
 
+def institution_ids(value: Sequence[str] | None) -> tuple[str, ...]:
+    """Read comma-separated link IDs and lists of IDs from picker or session state."""
+    ids = value.split(",") if isinstance(value, str) else value or ()
+    unique = dict.fromkeys(
+        i for i in ids if i.startswith("I") and i[1:].isascii() and i[1:].isdigit()
+    )
+    return tuple(unique)[:MAX_INSTITUTIONS]
+
+
 # Header and the two search boxes ----------------------------------------------
 st.title("epistemap")
-st.markdown("Explore how researchers’ interests connect, worldwide or at one institution.")
+st.markdown("Explore how researchers’ interests connect across institutions or worldwide.")
 
 (TOPICS, TOPIC_FINDER), (INSTITUTIONS, INST_FINDER) = shipped("topics"), shipped("institutions")
 if not TOPICS or not INSTITUTIONS:
@@ -108,13 +119,15 @@ params = st.query_params
 if "topics" not in st.session_state:  # a shared link fills in the picks on first load
     linked_topics = dict.fromkeys(t for t in params.get("topics", "").split(",") if t in TOPICS)
     st.session_state["topics"] = list(linked_topics)[:MAX_TOPICS]
-    linked = params.get("inst", "")
-    ok = linked.startswith("I") and linked[1:].isascii() and linked[1:].isdigit()
-    st.session_state["inst"] = linked if ok else None
-    if ok and linked not in INSTITUTIONS:  # newer than the shipped list: still allowed
-        st.session_state["extra_inst"] = {linked: {"display_name": name_of(linked)}}
+    linked_institutions = institution_ids(params.get("inst"))
+    st.session_state["inst"] = list(linked_institutions)
+    st.session_state["extra_inst"] = {
+        i: {"display_name": name_of(i)} for i in linked_institutions if i not in INSTITUTIONS
+    }
+elif not isinstance(st.session_state["inst"], list):
+    st.session_state["inst"] = list(institution_ids(st.session_state["inst"]))
 st.session_state.setdefault(
-    "submitted_scope", (tuple(st.session_state["topics"]), st.session_state["inst"])
+    "submitted_scope", (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
 )
 
 
@@ -131,7 +144,10 @@ def find_topics(term: str) -> list[tuple[str, str]]:
 
 
 def find_institutions(term: str) -> list[tuple[str, str]]:
-    return INST_FINDER.find(term)
+    chosen = st.session_state["inst"]
+    if len(chosen) >= MAX_INSTITUTIONS:
+        return []
+    return INST_FINDER.find(term, exclude=frozenset(chosen))
 
 
 BOX_STYLE = {"searchbox": {"option": {"highlightColor": "#eeeeee"}}}
@@ -180,40 +196,49 @@ def pickers() -> None:
         )
         st.rerun()
 
-    inst = st.session_state["inst"]
+    chosen = st.session_state["inst"]
+    institution_placeholder = "Search by name, acronym, or city"
+    if len(chosen) >= MAX_INSTITUTIONS:
+        institution_placeholder = f"{MAX_INSTITUTIONS} institutions selected"
     picked = search_box(
         find_institutions,
         "inst_box",
-        "2. Choose an institution (optional)",
-        "Search by name, acronym, or city",
-        help="Leave empty to search worldwide.",
+        "2. Choose institutions (optional)",
+        institution_placeholder,
+        help="Choose one or more institutions, or leave empty to search worldwide.",
     )
-    if picked or (inst and remove_chip([inst], inst_label, "i")):
-        st.session_state["inst"] = picked
+    if picked in INSTITUTIONS and picked not in chosen and len(chosen) < MAX_INSTITUTIONS:
+        st.session_state["inst"] = [*chosen, picked]
+        st.rerun()
+    if dropped := remove_chip(chosen, inst_label, "i"):
+        st.session_state["inst"] = [i for i in chosen if i != dropped]
         st.rerun()
 
 
 with st.container(border=True, gap="small"):
     pickers()
-    draft = (tuple(st.session_state["topics"]), st.session_state["inst"])
+    draft = (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
     if st.button("Build map", key="build-map", type="primary", disabled=not draft[0]):
         st.session_state["submitted_scope"] = draft
         st.session_state.pop("map_result", None)
-topics, inst = st.session_state["submitted_scope"]
+topics, submitted_institutions = st.session_state["submitted_scope"]
+institutions = institution_ids(submitted_institutions)
 
 if not topics:
     st.query_params.clear()
     st.stop()
 
-if draft != (topics, inst):
+if draft != (topics, institutions):
     st.caption("Showing results from your last build.")
 
-share = {key: v for key, v in {"topics": ",".join(topics), "inst": inst}.items() if v}
+share = {
+    key: v for key, v in {"topics": ",".join(topics), "inst": ",".join(institutions)}.items() if v
+}
 if dict(st.query_params) != share:
     st.query_params.from_dict(share)
 
 if "map_result" not in st.session_state:
-    st.session_state["map_result"] = load_map(topics, inst)
+    st.session_state["map_result"] = load_map(topics, institutions)
 graph, has_members, error = st.session_state["map_result"]
 if error:
     st.error(error)
