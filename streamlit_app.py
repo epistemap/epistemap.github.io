@@ -95,10 +95,7 @@ def load_map(topics: tuple[str, ...], inst: str | None):
 
 # Header and the two search boxes ----------------------------------------------
 st.title("epistemap")
-st.markdown(
-    "Explore how researchers’ interests connect, worldwide or at one institution. "
-    "Based on publication data from [OpenAlex](https://openalex.org/)."
-)
+st.markdown("Explore how researchers’ interests connect, worldwide or at one institution.")
 
 (TOPICS, TOPIC_FINDER), (INSTITUTIONS, INST_FINDER) = shipped("topics"), shipped("institutions")
 if not TOPICS or not INSTITUTIONS:
