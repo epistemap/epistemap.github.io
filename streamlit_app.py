@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from collections.abc import Sequence
 
+import networkx as nx
 import streamlit as st
 from requests.exceptions import RequestException
 from streamlit.errors import StreamlitSecretNotFoundError
-from streamlit_searchbox import st_searchbox
 
 from epistemap import lists
 from epistemap import network as nw
+from epistemap.host import tell_site
 from epistemap.map_view import show_network
 from epistemap.openalex import (
     MAX_INSTITUTIONS,
@@ -20,12 +22,16 @@ from epistemap.openalex import (
     OpenAlex,
     OpenAlexUnavailable,
 )
-from epistemap.table_view import show_researchers
+from epistemap.picker import picker, updated
+from epistemap.table_view import show_table
 
 st.set_page_config(
-    page_title="epistemap · Researcher networks", page_icon=":material/hub:", layout="centered"
+    page_title="Epistemap · Researcher network maps", page_icon=":material/hub:", layout="wide"
 )
 SITE = "https://epistemap.github.io"
+SOURCE = "https://github.com/epistemap/epistemap.github.io"
+PAGE_WIDTH = 1040  # the centred column, in pixels
+TEXT_WIDTH = 680  # running text stays at a readable line length
 DAY = dt.timedelta(days=1)
 TOPIC_SUGGESTIONS = 30
 # Fixed map settings: users only choose topics and institutions.
@@ -33,13 +39,21 @@ MIN_WORKS = 2  # works on the chosen topics, from the person's own OpenAlex reco
 MAX_NODES = 150  # people on the map, most works on the topics first
 LINKS = 5  # each person's most similar colleagues
 MIN_SIM = 0.15  # weakest topic similarity drawn as a link
+# One-click maps for a first visit: (topics, institutions). Shown only if the lists have them.
+EXAMPLES = [
+    (("T11147",), ("I887064364",)),
+    (("T11147",), ("I40120149",)),
+    (("T10070",), ()),
+]
 
 
 def _api_key() -> str | None:
+    """From .streamlit/secrets.toml, or the environment where the host sets variables."""
     try:
-        return st.secrets.get("OPENALEX_API_KEY")
+        key = st.secrets.get("OPENALEX_API_KEY")
     except StreamlitSecretNotFoundError:
-        return None
+        key = None
+    return key or os.environ.get("OPENALEX_API_KEY")
 
 
 @st.cache_resource
@@ -48,12 +62,22 @@ def client() -> OpenAlex:
 
 
 # Lists shipped in data/ (searching them costs nothing) and cached OpenAlex calls --
-@st.cache_resource(show_spinner="Loading the topic and institution lists...")
+@st.cache_resource(show_spinner="Loading the topic and institution lists…")
 def shipped(name: str) -> tuple[dict[str, dict], lists.Finder]:
     """{id: row} and the search over it, shared by all visitors. Never modify them."""
     rows = lists.load_list(name)
     finder = lists.topic_finder if name == "topics" else lists.institution_finder
     return {row["id"]: row for row in rows}, finder(rows)
+
+
+@st.cache_data(show_spinner=False)
+def lists_updated() -> str:
+    """When the shipped lists were downloaded, e.g. '20 December 2026'; '' if unknown."""
+    try:
+        day = dt.date.fromisoformat(lists.load_info().get("updated", ""))
+    except ValueError:
+        return ""
+    return f"{day.day} {day:%B %Y}"
 
 
 @st.cache_data(ttl=30 * DAY, show_spinner=False)
@@ -81,18 +105,23 @@ def network(topics: tuple[str, ...], institutions: tuple[str, ...]):
 
 
 def load_map(topics: tuple[str, ...], institutions: tuple[str, ...]):
-    with st.spinner("Loading the map..."):
+    """(graph, whether anyone qualified, None), or (None, False, (title, what to do))."""
+    with st.spinner("Building the map from OpenAlex…"):
         try:
             graph, has_members = network(tuple(sorted(topics)), tuple(sorted(institutions)))
             return graph, has_members, None
         except BudgetExhausted as error:
-            message = "This app has used its daily OpenAlex budget."
+            title = "Today’s data allowance is used up"
+            message = "Epistemap has reached its daily limit of OpenAlex requests."
             if error.reset_seconds is not None:
                 reset_at = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=error.reset_seconds)
-                message += f" Try again after {reset_at:%H:%M UTC}."
+                message += f" Try again after {reset_at:%H:%M} UTC."
+            else:
+                message += " Try again tomorrow."
         except (OpenAlexUnavailable, RequestException):
-            message = "OpenAlex could not load this map. Try again in a moment."
-    return None, False, message
+            title = "OpenAlex did not respond"
+            message = "The map could not be loaded. Select Build map to try again in a moment."
+    return None, False, (title, message)
 
 
 def institution_ids(value: Sequence[str] | None) -> tuple[str, ...]:
@@ -104,201 +133,340 @@ def institution_ids(value: Sequence[str] | None) -> tuple[str, ...]:
     return tuple(unique)[:MAX_INSTITUTIONS]
 
 
-# Header and the two search boxes ----------------------------------------------
-st.title("epistemap")
-st.write("")
-st.markdown("Find connections across research topics and institutions.")
-st.write("")
-
+# The lists, and what a visitor has chosen ----------------------------------------
 (TOPICS, TOPIC_FINDER), (INSTITUTIONS, INST_FINDER) = shipped("topics"), shipped("institutions")
-if not TOPICS or not INSTITUTIONS:
-    st.error(
-        "data/topics.csv or data/institutions.csv is missing: run notebooks/update_lists.ipynb."
-    )
-    st.stop()
 
-params = st.query_params
-if "topics" not in st.session_state:  # a shared link fills in the picks on first load
-    linked_topics = dict.fromkeys(t for t in params.get("topics", "").split(",") if t in TOPICS)
-    st.session_state["topics"] = list(linked_topics)[:MAX_TOPICS]
-    linked_institutions = institution_ids(params.get("inst"))
-    st.session_state["inst"] = list(linked_institutions)
-    st.session_state["extra_inst"] = {
-        i: {"display_name": name_of(i)} for i in linked_institutions if i not in INSTITUTIONS
-    }
-elif not isinstance(st.session_state["inst"], list):
-    st.session_state["inst"] = list(institution_ids(st.session_state["inst"]))
-st.session_state.setdefault(
-    "submitted_scope", (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
-)
+
+def topic_name(t: str) -> str:
+    return TOPICS[t]["display_name"] if t in TOPICS else t
+
+
+def inst_name(i: str) -> str:
+    """An institution newer than the shipped list is named from OpenAlex."""
+    return INSTITUTIONS[i]["display_name"] if i in INSTITUTIONS else name_of(i)
 
 
 def inst_label(i: str) -> str:
-    row = INSTITUTIONS.get(i) or st.session_state.get("extra_inst", {}).get(i)
-    return lists.institution_label(row) if row else i
+    return lists.institution_label(INSTITUTIONS[i]) if i in INSTITUTIONS else name_of(i)
 
 
 def find_topics(term: str) -> list[tuple[str, str]]:
-    chosen = st.session_state["topics"]
-    if len(chosen) >= MAX_TOPICS:
-        return []
-    return TOPIC_FINDER.find(term, limit=TOPIC_SUGGESTIONS, exclude=frozenset(chosen))
+    chosen = frozenset(st.session_state["topics"])
+    return TOPIC_FINDER.find(term, limit=TOPIC_SUGGESTIONS, exclude=chosen)
 
 
 def find_institutions(term: str) -> list[tuple[str, str]]:
-    chosen = st.session_state["inst"]
-    if len(chosen) >= MAX_INSTITUTIONS:
-        return []
-    return INST_FINDER.find(term, exclude=frozenset(chosen))
-
-
-BOX_STYLE = {"searchbox": {"option": {"highlightColor": "#eeeeee"}}}
-
-
-def search_box(
-    search, key: str, label: str, placeholder: str, *, help: str | None = None
-) -> str | None:
-    """One box: type, pick a suggestion. Returns the pick once, then starts empty again."""
-    picked = st_searchbox(
-        search, key=key, label=label, placeholder=placeholder, help=help,
-        rerun_scope="fragment",  # typing reruns only the boxes, not the map
-        style_overrides=BOX_STYLE,
-    )  # fmt: skip
-    if picked:
-        del st.session_state[key]  # the next run draws a fresh, empty box
-    return picked or None
-
-
-def remove_chip(options: list[str], label, key: str) -> str | None:
-    """The picks as chips under a box; clicking one returns it, to remove it."""
-    if not options:
-        return None
-    return st.pills(
-        key, options, format_func=lambda o: f"{label(o)}  :material/close:",
-        key=f"{key}-{'-'.join(options)}", label_visibility="collapsed", wrap=True,
-    )  # fmt: skip
+    return INST_FINDER.find(term, exclude=frozenset(st.session_state["inst"]))
 
 
 @st.fragment
 def pickers() -> None:
-    chosen = st.session_state["topics"]
-    topic_placeholder = "Search by name or keyword"
-    if len(chosen) >= MAX_TOPICS:
-        topic_placeholder = f"{MAX_TOPICS} topics selected"
-    picked = search_box(
-        find_topics,
-        "topic_box",
-        "1. Choose topics",
-        topic_placeholder,
-        help=f"Up to {TOPIC_SUGGESTIONS} suggestions. Type more letters to narrow your search.",
-    )
-    if picked or (dropped := remove_chip(chosen, lambda t: TOPICS[t]["display_name"], "t")):
-        st.session_state["topics"] = (
-            [*chosen, picked] if picked else [t for t in chosen if t != dropped]
+    """Typing reruns only these two fields; a pick or a removal reruns the page."""
+    topic_column, institution_column = st.columns(2, gap="medium")
+    with topic_column:
+        topics = st.session_state["topics"]
+        picked, removed = picker(
+            "topic-picker",
+            label="Topics",
+            hint=f"Search by name or keyword. Choose up to {MAX_TOPICS}.",
+            placeholder="Search topics",
+            noun="topic",
+            chosen=[(t, topic_name(t)) for t in topics],
+            search=find_topics,
+            limit=MAX_TOPICS,
+            min_chars=TOPIC_FINDER.min_chars,
         )
+        new_topics = updated(
+            topics, picked=picked, removed=removed, allowed=TOPICS, limit=MAX_TOPICS
+        )
+    with institution_column:
+        institutions = st.session_state["inst"]
+        picked, removed = picker(
+            "institution-picker",
+            label="Institutions (optional)",
+            hint="Search by name, acronym, or city. Leave empty to search worldwide.",
+            placeholder="Search institutions",
+            noun="institution",
+            chosen=[(i, inst_label(i)) for i in institutions],
+            search=find_institutions,
+            limit=MAX_INSTITUTIONS,
+            min_chars=INST_FINDER.min_chars,
+        )
+        new_institutions = updated(
+            institutions,
+            picked=picked,
+            removed=removed,
+            allowed=INSTITUTIONS,
+            limit=MAX_INSTITUTIONS,
+        )
+    if (new_topics, new_institutions) != (topics, institutions):
+        st.session_state["topics"], st.session_state["inst"] = new_topics, new_institutions
         st.rerun()
 
-    chosen = st.session_state["inst"]
-    institution_placeholder = "Search by name, acronym, or city"
-    if len(chosen) >= MAX_INSTITUTIONS:
-        institution_placeholder = f"{MAX_INSTITUTIONS} institutions selected"
-    picked = search_box(
-        find_institutions,
-        "inst_box",
-        "2. Choose institutions (optional)",
-        institution_placeholder,
-        help="Choose one or more institutions, or leave empty to search worldwide.",
+
+def open_example(topics: tuple[str, ...], institutions: tuple[str, ...]) -> None:
+    st.session_state["topics"], st.session_state["inst"] = list(topics), list(institutions)
+    st.session_state["submitted_scope"] = (topics, institutions)
+    st.session_state.pop("map_result", None)
+
+
+def examples() -> None:
+    """A first visit starts with maps that take one click."""
+    ready = [
+        (topics, institutions)
+        for topics, institutions in EXAMPLES
+        if all(t in TOPICS for t in topics) and all(i in INSTITUTIONS for i in institutions)
+    ]
+    if not ready:
+        return
+    st.space("small")
+    st.caption("Or start from an example")
+    with st.container(horizontal=True):
+        for n, (topics, institutions) in enumerate(ready):
+            place = inst_name(institutions[0]) if institutions else "worldwide"
+            st.button(
+                f"{topic_name(topics[0])} · {place}",
+                key=f"example-{n}",
+                on_click=open_example,
+                args=(topics, institutions),
+            )
+
+
+# The results -----------------------------------------------------------------------
+def scope_title(topics: Sequence[str], institutions: Sequence[str]) -> str:
+    """'Misinformation and Its Impacts · University of Amsterdam'."""
+    what = topic_name(topics[0])
+    if len(topics) > 1:
+        what += f" and {len(topics) - 1} more topic{'s' if len(topics) > 2 else ''}"
+    if not institutions:
+        return f"{what} · worldwide"
+    where = inst_name(institutions[0]) if len(institutions) == 1 else ""
+    return f"{what} · {where or f'{len(institutions)} institutions'}"
+
+
+def counted(n: int, noun: str, plural: str | None = None) -> str:
+    return f"{n:,} {noun if n == 1 else plural or noun + 's'}"
+
+
+def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -> None:
+    if "map_result" not in st.session_state:
+        st.session_state["map_result"] = load_map(topics, institutions)
+    graph, has_members, error = st.session_state["map_result"]
+    if error:
+        title, message = error
+        st.error(message, title=title, icon=":material/cloud_off:")
+        return
+    if graph.number_of_nodes() == 0:
+        reason = (
+            "The search found matching researchers, but no pair shared enough in their other "
+            "topics to draw a line."
+            if has_members
+            else f"The search found no researchers with at least {MIN_WORKS} works on those topics."
+        )
+        st.info(
+            f"{reason} Change the topics or institutions and build the map again.",
+            title="No map for this selection",
+            icon=":material/info:",
+        )
+        return
+
+    heading = st.container(gap=None)
+    with heading.container(horizontal=True, vertical_alignment="center"):
+        st.header(scope_title(topics, institutions), anchor=False)
+        with st.popover("Share", icon=":material/link:"):
+            st.markdown("**Link to this map**")
+            st.code(link, language=None, wrap_lines=True)
+            st.caption("The link runs the same selection again. OpenAlex updates can change it.")
+    communities = len({community for _, community in graph.nodes(data="community")})
+    heading.caption(
+        f"{counted(graph.number_of_nodes(), 'researcher')} · "
+        f"{counted(graph.number_of_edges(), 'link')} · "
+        f"{counted(communities, 'community', 'communities')}"
     )
-    if picked in INSTITUTIONS and picked not in chosen and len(chosen) < MAX_INSTITUTIONS:
-        st.session_state["inst"] = [*chosen, picked]
-        st.rerun()
-    if dropped := remove_chip(chosen, inst_label, "i"):
-        st.session_state["inst"] = [i for i in chosen if i != dropped]
-        st.rerun()
 
-
-with st.container(border=True, gap="small"):
-    pickers()
-    draft = (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
-    if st.button("Build map", key="build-map", type="primary", disabled=not draft[0]):
-        st.session_state["submitted_scope"] = draft
-        st.session_state.pop("map_result", None)
-topics, submitted_institutions = st.session_state["submitted_scope"]
-institutions = institution_ids(submitted_institutions)
-
-if not topics:
-    st.query_params.clear()
-    st.stop()
-
-if draft != (topics, institutions):
-    st.caption("Showing results from your last build.")
-
-share = {
-    key: v for key, v in {"topics": ",".join(topics), "inst": ",".join(institutions)}.items() if v
-}
-if dict(st.query_params) != share:
-    st.query_params.from_dict(share)
-
-if "map_result" not in st.session_state:
-    st.session_state["map_result"] = load_map(topics, institutions)
-graph, has_members, error = st.session_state["map_result"]
-if error:
-    st.error(error)
-    st.stop()
-
-if graph.number_of_nodes() == 0:
-    reason = (
-        "The search found matching researchers, but no pair shared enough in their other topics "
-        "to draw a line."
-        if has_members
-        else f"The search found no researchers with at least {MIN_WORKS} works on those topics."
-    )
-    st.info(f"{reason} Edit the filters and build the map again.")
-    st.stop()
-
-link = f"{SITE}/?" + "&".join(f"{key}={value}" for key, value in share.items())
-map_tab, data_tab = st.tabs(["Map", "Data"])
-with map_tab:
-    st.markdown(
-        "Each dot is a researcher. Larger dots show more works on your selected topics. "
-        "Lines link researchers with similar interests beyond those topics."
-    )
-    with st.expander("How to read the map", icon=":material/info:"):
+    map_tab, people_tab, links_tab = st.tabs(["Map", "Researchers", "Links"])
+    with map_tab:
         st.markdown(
-            "**Similarity** measures how closely two researchers’ other topics line up. "
-            "The score runs from 0 (no weighted overlap) to 1 (the same weighted topic mix). "
-            "Topics shared by fewer researchers carry more weight. To check for collaboration, "
-            "look for joint publications in their profiles.\n\n"
-            "**Colors** show groups with similar research interests. The legend names the groups "
-            "by their most distinctive topics and fields.\n\n"
-            "The map and table include researchers connected by at least one line."
+            "Each dot is a researcher. Larger dots show more works on your selected topics. "
+            "Lines link researchers with similar interests beyond those topics.",
+            width=TEXT_WIDTH,
         )
-    show_network(graph, link)
+        with st.expander("How to read the map", icon=":material/info:"):
+            st.markdown(
+                "**Similarity** measures how closely two researchers’ other topics line up. "
+                "The score runs from 0 (no weighted overlap) to 1 (the same weighted topic mix). "
+                "Topics shared by fewer researchers carry more weight. To check for "
+                "collaboration, look for joint publications in their profiles.\n\n"
+                "**Colors** show groups with similar research interests. The legend names the "
+                "groups by their most distinctive topics and fields; select a group there to "
+                "highlight it.\n\n"
+                "The map and tables include researchers connected by at least one line. "
+                f"The [methods page]({SITE}/methods.html) explains each step."
+            )
+        show_network(graph, link)
+    with people_tab:
+        show_people(graph, link)
+    with links_tab:
+        show_links(graph, link)
 
-researchers_table = nw.node_table(graph)
-table = researchers_table.drop(columns="openalex").rename(
-    columns={
-        "label": "Researcher",
-        "affiliations": "Affiliation",
-        "works_on_theme": "Works on topics",
-        "community_label": "Community",
-    }
-)
-with data_tab:
+
+def show_people(graph: nx.Graph, link: str) -> None:
+    people = nw.node_table(graph)
     st.markdown(
-        "Select a name to open the researcher’s OpenAlex profile. "
-        "Affiliations come from the latest year in which their publications listed an institution."
+        "Select a name to open the researcher’s OpenAlex profile. Affiliations come from "
+        "the latest year in which their publications listed an institution.",
+        width=TEXT_WIDTH,
     )
-    show_researchers(table, researchers_table["openalex"], link)
-
-with st.container(horizontal=True):
+    show_table(
+        "researcher-table",
+        caption="Researchers on the map",
+        noun="researcher",
+        placeholder="Name, affiliation, or community",
+        columns=["Researcher", "Affiliation", "Works on topics", "Community"],
+        widths=["12rem", "14rem", "9.5rem", None],
+        rows=[
+            ((name, profile), affiliations, int(works), community)
+            for name, profile, affiliations, works, community in people[
+                ["label", "openalex", "affiliations", "works_on_theme", "community_label"]
+            ].itertuples(index=False, name=None)
+        ],
+        sort_by="Works on topics",
+        scope=link,
+    )
+    csv = people.rename(
+        columns={
+            "label": "Researcher",
+            "openalex": "OpenAlex profile",
+            "affiliations": "Affiliation",
+            "works_on_theme": "Works on topics",
+            "community_label": "Community",
+        }
+    )
     st.download_button(
-        "Download CSV",
-        table.to_csv(index=False).encode("utf-8-sig"),
+        "Download researchers (CSV)",
+        csv.to_csv(index=False).encode("utf-8-sig"),
         file_name="epistemap-researchers.csv",
         mime="text/csv",
         icon=":material/download:",
+        key="download-researchers",
         on_click="ignore",
     )
-    with st.popover("Share results", icon=":material/share:"):
-        st.code(link, language=None, wrap_lines=True)
+
+
+def show_links(graph: nx.Graph, link: str) -> None:
+    links = nw.edge_table(graph)
+    st.markdown(
+        "Each row is one line on the map. Similarity runs from 0 to 1. The shared topics are "
+        "those that contributed most to the link.",
+        width=TEXT_WIDTH,
+    )
+    show_table(
+        "link-table",
+        caption="Links between researchers on the map",
+        noun="link",
+        placeholder="Name or shared topic",
+        columns=["Researcher", "Linked to", "Similarity", "Shared topics"],
+        widths=["12rem", "12rem", "7rem", None],
+        rows=[
+            ((name, profile), (other, other_profile), float(similarity), shared)
+            for name, profile, other, other_profile, similarity, shared in links.itertuples(
+                index=False, name=None
+            )
+        ],
+        sort_by="Similarity",
+        scope=link,
+        decimals=[None, None, 2, None],
+    )
+    csv = links.rename(
+        columns={
+            "researcher_a": "Researcher A",
+            "openalex_a": "OpenAlex A",
+            "researcher_b": "Researcher B",
+            "openalex_b": "OpenAlex B",
+            "similarity": "Similarity",
+            "shared": "Shared topics",
+        }
+    )
+    st.download_button(
+        "Download links (CSV)",
+        csv.to_csv(index=False).encode("utf-8-sig"),
+        file_name="epistemap-links.csv",
+        mime="text/csv",
+        icon=":material/download:",
+        key="download-links",
+        on_click="ignore",
+    )
+
+
+def footer() -> None:
+    source = "Data from [OpenAlex](https://openalex.org) (CC0)"
+    if day := lists_updated():
+        source += f", topic and institution lists updated {day}"
+    st.space("medium")
+    st.caption(
+        f"{source} · [Methods]({SITE}/methods.html) · [Privacy]({SITE}/privacy.html) · "
+        f"[Source code]({SOURCE})"
+    )
+
+
+# The page ----------------------------------------------------------------------------
+query = ""
+with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH):
+    with st.container(
+        horizontal=True, horizontal_alignment="distribute", vertical_alignment="bottom"
+    ):
+        st.title("epistemap", anchor=False, width="content")
+        st.markdown(
+            f"[Methods]({SITE}/methods.html) · [Privacy]({SITE}/privacy.html)", width="content"
+        )
+    st.markdown(
+        "Find the researchers working on a topic, and see how their wider interests connect them.",
+        width=TEXT_WIDTH,
+    )
+    st.space("small")
+
+    if not TOPICS or not INSTITUTIONS:
+        st.error(
+            "data/topics.csv or data/institutions.csv is missing: run "
+            "notebooks/update_lists.ipynb.",
+            title="The topic and institution lists are missing",
+            icon=":material/error:",
+        )
+    else:
+        if "topics" not in st.session_state:  # a shared link fills in the picks on first load
+            linked = dict.fromkeys(
+                t for t in st.query_params.get("topics", "").split(",") if t in TOPICS
+            )
+            st.session_state["topics"] = list(linked)[:MAX_TOPICS]
+        if "inst" not in st.session_state:
+            st.session_state["inst"] = list(institution_ids(st.query_params.get("inst")))
+        st.session_state.setdefault(
+            "submitted_scope", (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
+        )
+
+        pickers()
+        draft = (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
+        with st.container(horizontal=True, vertical_alignment="center"):
+            if st.button("Build map", key="build-map", type="primary", disabled=not draft[0]):
+                st.session_state["submitted_scope"] = draft
+                st.session_state.pop("map_result", None)
+            topics, submitted_institutions = st.session_state["submitted_scope"]
+            institutions = institution_ids(submitted_institutions)
+            if not draft[0]:
+                st.caption("Choose at least one topic to build a map.")
+            elif topics and draft != (topics, institutions):
+                st.caption("The map below shows your last build. Select Build map to update it.")
+
+        share = {"topics": ",".join(topics), "inst": ",".join(institutions)}
+        share = {name: ids for name, ids in share.items() if ids}
+        if dict(st.query_params) != share:
+            st.query_params.from_dict(share)
+        query = "&".join(f"{name}={ids}" for name, ids in share.items())
+        if topics:
+            st.space("small")
+            with st.skeleton(height=560):
+                results(topics, institutions, f"{SITE}/?{query}")
+        else:
+            examples()
+    footer()
+tell_site(SITE, query)
