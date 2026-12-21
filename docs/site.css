@@ -1,0 +1,160 @@
+/* Shared by the site's pages. The same grayscale and type as the app (.streamlit/config.toml). */
+
+@font-face {
+  font-family: "Epistemap Sans";  /* Source Sans 3, Latin subset: see fonts/OFL.txt */
+  src: url("fonts/sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Epistemap Serif";  /* Source Serif 4, Latin subset, semibold */
+  src: url("fonts/serif.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --ink: #141414;
+  --paper: #ffffff;
+  --panel: #f4f4f4;
+  --muted: #5e5e5e;
+  --rule: #d6d6d6;
+  --sans: "Epistemap Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: "Epistemap Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.6 var(--sans);
+}
+
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  padding: .5rem .75rem;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 4px;
+}
+.skip:focus { top: 1rem; }
+
+.page { max-width: 65rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.wordmark {
+  margin: 0;
+  font: 600 1.5rem/1.2 var(--serif);
+  letter-spacing: -.01em;
+  text-decoration: none;
+}
+.site-header ul { display: flex; gap: 1.5rem; margin: 0; padding: 0; list-style: none; }
+.site-header nav a {
+  display: inline-block;
+  padding: .375rem 0;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.site-header nav a:hover { border-bottom-color: var(--rule); }
+.site-header nav a[aria-current="page"] { font-weight: 600; border-bottom-color: var(--ink); }
+
+main { max-width: 42.5rem; padding-top: 2.5rem; }
+h1, h2 { font-family: var(--serif); font-weight: 600; text-wrap: balance; }
+h1 { margin: 0 0 1rem; font-size: clamp(1.875rem, 1.4rem + 2vw, 2.5rem); line-height: 1.15; }
+h2 { margin: 2.5rem 0 .5rem; font-size: 1.5rem; line-height: 1.25; }
+p, ul { margin: 0 0 1rem; }
+main ul { padding-left: 1.25rem; }
+li { margin-bottom: .5rem; }
+.lede { font-size: 1.125rem; }
+
+.site-footer {
+  margin-top: 3.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.unseen {  /* read out, not shown */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The front page: the app fills the window, over a note that shows while it starts. */
+.app-page { height: 100vh; height: 100dvh; overflow: hidden; }
+.app-page main { max-width: none; height: 100%; padding: 0; }
+.app-page iframe {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--paper);
+}
+.app-page.starting iframe { visibility: hidden; }
+.wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .5rem;
+  max-width: none;
+  padding: 1.5rem;
+  text-align: center;
+}
+.wait[hidden], .wait [hidden] { display: none; }
+.wait .wordmark { font-size: 2.5rem; }
+.wait p { max-width: 26rem; margin: 0; }
+.wait .quiet { color: var(--muted); font-size: .9375rem; }
+.wait .bar {
+  width: 9rem;
+  height: 2px;
+  margin: .75rem 0;
+  overflow: hidden;
+  background: var(--rule);
+}
+.wait .bar::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--ink);
+  animation: slide 1.4s ease-in-out infinite alternate;
+}
+@keyframes slide { from { transform: translateX(-40%); } to { transform: translateX(190%); } }
+@media (prefers-reduced-motion: reduce) {
+  .wait .bar::after { width: 100%; animation: none; opacity: .45; }
+}
+
+@media print {
+  .skip, .site-header nav { display: none; }
+  .page { max-width: none; padding: 0; }
+  main { max-width: none; }
+  h2 { break-after: avoid; }
+  main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .875em; }
+}
