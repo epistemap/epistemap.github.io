@@ -61,3 +61,28 @@ def test_every_node_can_be_drawn_and_sent_to_the_browser(members):
 def test_same_input_same_picture(members):
     a, b = nw.build_graph(members, SEED), nw.build_graph(members, SEED)
     assert nx.get_node_attributes(a, "x") == nx.get_node_attributes(b, "x")
+
+
+def test_edge_table_lists_every_link_strongest_first(members):
+    G = nw.build_graph(members, SEED)
+    links = nw.edge_table(G)
+    assert list(links.columns) == [
+        "researcher_a",
+        "openalex_a",
+        "researcher_b",
+        "openalex_b",
+        "similarity",
+        "shared",
+    ]
+    assert len(links) == G.number_of_edges()
+    assert links["similarity"].is_monotonic_decreasing
+    assert links["similarity"].between(0.15, 1).all()
+    profiles = set(nw.node_table(G)["openalex"])
+    assert set(links["openalex_a"]) | set(links["openalex_b"]) <= profiles
+    assert (links["openalex_a"] != links["openalex_b"]).all()
+    assert links["shared"].str.len().gt(0).all() and not links["shared"].str.contains(";").any()
+
+
+def test_edge_table_of_an_empty_map_keeps_its_columns():
+    links = nw.edge_table(nx.Graph())
+    assert links.empty and "similarity" in links.columns

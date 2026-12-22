@@ -3,14 +3,14 @@ Network maps of knowledge clusters
 
 Epistemap maps researchers whose OpenAlex profiles list selected topics, worldwide or across
 selected institutions. Connections show similarities in their other topics. Each researcher’s name in the
-table links to their OpenAlex profile.
+tables links to their OpenAlex profile.
 
 - [Website](https://epistemap.github.io/)
-- [Streamlit app](https://epistemap.streamlit.app/)
+- [App on Railway](https://epistemap.up.railway.app/), which the website embeds
 
 ## Run locally
 
-Use Python 3.12–3.14. Python 3.13 matches CI and the planned Community Cloud deployment.
+Use Python 3.12–3.14. Python 3.13 matches CI.
 
 ```bash
 python3 -m venv .venv
@@ -28,13 +28,18 @@ PYTHONPATH=. streamlit run tests/offline_app.py
 The [offline example map](http://localhost:8501/?topics=T11147&inst=I1) shows 30 fictional
 researchers. It runs without a key.
 
-Choose your topics and any institutions to include, then select **Build map**. Select a node to open
-its OpenAlex profile. Hover over a link to see the shared topics and similarity score. Open
-**Data** to see the researchers on the map. Use **Download CSV** or **Share results** below the tabs.
+Search for topics and any institutions to include, then select **Build map**, or start from one of
+the examples on the first screen. Select a dot to open its OpenAlex profile. Hover over a line to
+see the shared topics and similarity score, or select a community in the legend to highlight it.
+With the keyboard, Tab reaches the map, the arrow keys move between researchers, and `+`, `-` and
+`0` zoom and fit. **Researchers** lists the people on the map and **Links** lists every line; each
+tab has a search box, sortable columns, and a CSV download with OpenAlex IDs. **Share** gives a
+link to the map. On the website, the address bar holds the same link.
 
 For live maps, obtain a key from [OpenAlex API settings](https://openalex.org/settings/api). In
 `.streamlit/secrets.toml`, set `OPENALEX_API_KEY` as shown in the
-[secrets template](.streamlit/secrets.toml.example). Git ignores the local secrets file. If the
+[secrets template](.streamlit/secrets.toml.example). Git ignores the local secrets file. The app
+also reads an `OPENALEX_API_KEY` environment variable when the secrets file has no key. If the
 lists are absent, generate them using the notebook below.
 
 ```bash
@@ -64,14 +69,22 @@ author-scope recordings under `tests/fixtures/` are for local verification.
 
 ## Deploy
 
-1. Generate the OpenAlex lists and push the verified app, site, and lists to `main`. Fill in the
-   removal contact on the privacy page and confirm the notice with the university privacy officer
-   before the public beta.
-2. In [Streamlit Community Cloud](https://share.streamlit.io/), create a public app from
-   `epistemap/epistemap.github.io`, branch `main`, main file `streamlit_app.py`. In Advanced
-   settings, choose Python 3.13 and enter `OPENALEX_API_KEY` in Secrets. Choose the `epistemap`
-   subdomain. If you choose a different subdomain, update the full-screen app link in
-   `docs/index.html` and the Streamlit link in this README.
+1. Generate the OpenAlex lists and push the verified app, site, and lists to `main`. The privacy
+   page sends removal requests to this repository's GitHub issues, so keep issues enabled and
+   watch them. Confirm the legal basis, the privacy notice, and the removal process with the
+   university privacy officer before the public beta.
+2. In [Railway](https://railway.com/), deploy a service from `epistemap/epistemap.github.io`,
+   branch `main`. Under the service's Variables, add `STREAMLIT_SECRETS_TOML` holding the contents
+   of a secrets file: the `OPENALEX_API_KEY = "..."` line from the
+   [secrets template](.streamlit/secrets.toml.example). Set this custom start command, which
+   writes that file, readable by the app alone, before the app starts:
+
+   ```bash
+   umask 077 && printf '%s\n' "$STREAMLIT_SECRETS_TOML" > .streamlit/secrets.toml && exec streamlit run streamlit_app.py --server.address=0.0.0.0 --server.port="$PORT" --server.headless=true
+   ```
+
+   Generate the public domain `epistemap.up.railway.app`. If the domain differs, update the app
+   address in `docs/index.html` (it appears twice) and the Railway link in this README.
 3. In the GitHub repository's Pages settings, choose **Deploy from a branch**, select `main`
    and `/docs`, and save. If deployment uses GitHub Actions, publish the contents of `docs/`.
 4. Open the [University of Amsterdam misinformation map](https://epistemap.github.io/?topics=T11147&inst=I887064364)

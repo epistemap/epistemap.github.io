@@ -4,34 +4,82 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Epistemap · Researcher network maps</title>
-  <meta name="description" content="Explore connections among researchers by topic and institution. Build, browse, and share interactive research network maps.">
-  <style>
-    body {
-      margin: 0;
-      height: 100vh;
-      height: 100dvh;
-      background: #fbfbfb;
-    }
-    iframe { display: block; width: 100%; height: 100%; border: 0; }
-  </style>
+  <meta name="description" content="Find the researchers working on a topic, worldwide or at chosen institutions, and see how their wider interests connect them. Built on open OpenAlex data.">
+  <link rel="canonical" href="https://epistemap.github.io/">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Epistemap">
+  <meta property="og:title" content="Epistemap · Researcher network maps">
+  <meta property="og:description" content="Find the researchers working on a topic, and see how their wider interests connect them.">
+  <meta property="og:url" content="https://epistemap.github.io/">
+  <meta name="twitter:card" content="summary">
+  <link rel="preload" href="fonts/serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <noscript><style>.needs-script { display: none; }</style></noscript>
 </head>
-<body>
-  <iframe id="app" title="Epistemap researcher networks" allow="clipboard-write"></iframe>
+<body class="app-page starting">
+  <main>
+    <h1 class="unseen">Epistemap: researcher network maps</h1>
+    <div class="wait" id="wait">
+      <p class="wordmark" aria-hidden="true">epistemap</p>
+      <div class="bar needs-script" aria-hidden="true"></div>
+      <p class="needs-script" role="status">Starting the app…</p>
+      <p class="quiet needs-script" id="slow" hidden>
+        It can take a little while to wake after a quiet spell.
+        <a id="direct" href="https://epistemap.up.railway.app/">Open the app in its own tab</a>
+        if it does not appear.
+      </p>
+      <noscript>
+        <p>Epistemap maps researchers by topic, and needs JavaScript to run.</p>
+        <p class="quiet"><a href="methods.html">How the maps are made</a> ·
+          <a href="privacy.html">Privacy</a></p>
+      </noscript>
+    </div>
+    <iframe id="app" title="Epistemap: build a researcher network map"
+            allow="clipboard-write"></iframe>
+  </main>
 
   <script>
+    const TOPICS = /^T\d+(,T\d+){0,9}$/;
+    const INSTITUTION = /^I[0-9]+$/;
+    const frame = document.getElementById("app");
     const app = new URL("https://epistemap.up.railway.app/");
-    const params = new URLSearchParams(location.search);
-    const topics = params.get("topics");
-    const institutions = (params.get("inst") ?? "").split(",").filter(id => /^I[0-9]+$/.test(id));
 
-    if (topics && /^T\d+(,T\d+){0,9}$/.test(topics)) {
-      app.searchParams.set("topics", topics);
+    // Only well-formed IDs travel, in either direction: "topics=T1,T2&inst=I3", or "".
+    function selection(params) {
+      const topics = params.get("topics") ?? "";
+      const institutions = [...new Set((params.get("inst") ?? "").split(","))]
+        .filter(id => INSTITUTION.test(id)).slice(0, 100).join(",");
+      return [TOPICS.test(topics) && `topics=${topics}`, institutions && `inst=${institutions}`]
+        .filter(Boolean).join("&");
     }
-    if (institutions.length) {
-      app.searchParams.set("inst", [...new Set(institutions)].slice(0, 100).join(","));
-    }
+
+    const asked = selection(new URLSearchParams(location.search));
+    document.getElementById("direct").href = app.href + (asked && `?${asked}`);
+    app.search = asked;
     app.searchParams.set("embed", "true");
-    document.getElementById("app").src = app.href;
+
+    const slow = setTimeout(() => { document.getElementById("slow").hidden = false; }, 8000);
+    frame.addEventListener("load", () => {
+      clearTimeout(slow);
+      document.body.classList.remove("starting");
+      document.getElementById("wait").hidden = true;
+    });
+    frame.src = app.href;
+
+    // The app says which map is on screen; the address follows, so that a refresh, a
+    // bookmark, or a copied address returns to the same map.
+    window.addEventListener("message", event => {
+      if (event.origin !== app.origin || event.source !== frame.contentWindow) return;
+      const said = event.data;
+      if (!said || said.source !== "epistemap" || typeof said.query !== "string") return;
+      const shown = selection(new URLSearchParams(said.query));
+      const search = shown && `?${shown}`;
+      if (search !== location.search) {
+        history.replaceState(null, "", location.pathname + search);
+      }
+    });
   </script>
 </body>
 </html>

@@ -1,28 +1,34 @@
+# Grayscale throughout. The only colour on the page is the map's four community hues.
+# Contrast against the page (#ffffff): text 18.4:1, captions 4.8:1, white on primary 16.5:1.
 [theme]
 base = "light"
-primaryColor = "#353535"
-backgroundColor = "#fbfbfb"
-secondaryBackgroundColor = "#f1f1f1"
-textColor = "#212121"
-linkColor = "#404040"
-borderColor = "#d4d4d4"
+primaryColor = "#1f1f1f"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f4f4"
+textColor = "#141414"
+linkColor = "#141414"
+linkUnderline = true
+borderColor = "#d6d6d6"
 codeBackgroundColor = "#f4f4f4"
-blueColor = "#535353"
-redColor = "#414141"
-dataframeHeaderBackgroundColor = "#f1f1f1"
-dataframeHeaderTextColor = "#353535"
-dataframeBorderColor = "#dddddd"
-font = "sans-serif"
-headingFont = "serif"
-headingFontSizes = ["2.75rem"]
-headingFontWeights = [650]
-baseRadius = "6px"
+codeTextColor = "#141414"
+# Alerts are gray too; each one carries a title and an icon instead.
+blueColor = "#4d4d4d"
+redColor = "#3d3d3d"
+dataframeHeaderBackgroundColor = "#f4f4f4"
+dataframeHeaderTextColor = "#141414"
+dataframeBorderColor = "#d6d6d6"
+font = "sans-serif"                 # Source Sans, shipped with Streamlit: no outside requests
+headingFont = "serif"               # Source Serif, likewise
+headingFontSizes = ["2.5rem", "1.25rem", "1.125rem"]
+headingFontWeights = [600, 600, 600]
+baseRadius = "4px"
 showWidgetBorder = true
-paddingTop = "1.75rem"
+paddingTop = "1.5rem"
 paddingBottom = "2rem"
 
 [client]
 toolbarMode = "minimal"           # no developer menu for visitors
+showErrorDetails = "none"         # a fault shows a plain notice, never a traceback
 
 [browser]
 gatherUsageStats = false

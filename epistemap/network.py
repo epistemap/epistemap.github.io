@@ -22,9 +22,10 @@ from epistemap.openalex import short_id
 
 # Calm palette: slate blue, teal, ochre, burgundy. Checked with a colour-vision validator
 # (every pair, light background, including protan/deutan/tritan simulation); a fifth hue
-# would fail, so communities 5+ fold into grey.
+# would fail, so communities 5+ fold into grey. The grey is the lightest that still has 3:1
+# contrast against a white page.
 COMMUNITY_COLORS = ["#286096", "#219a8e", "#ae7b28", "#944561"]
-OTHER_COLOR = "#a9b0b8"
+OTHER_COLOR = "#8e949b"
 ISOLATE_COLOR = "#d5dade"
 EDGE_COLOR = "#c6c6c6"
 
@@ -211,3 +212,21 @@ def node_table(G: nx.Graph) -> pd.DataFrame:
     columns = ["label", "openalex", "affiliations", "works_on_theme", "community_label"]
     table = pd.DataFrame((data for _, data in G.nodes(data=True)), columns=columns)
     return table.sort_values("works_on_theme", ascending=False, kind="stable")
+
+
+def edge_table(G: nx.Graph) -> pd.DataFrame:
+    """One row per link, strongest first: who is similar to whom, and on what."""
+    rows = [
+        {
+            "researcher_a": G.nodes[a]["label"],
+            "openalex_a": G.nodes[a]["openalex"],
+            "researcher_b": G.nodes[b]["label"],
+            "openalex_b": G.nodes[b]["openalex"],
+            "similarity": round(float(edge["weight"]), 2),
+            "shared": edge["shared"].replace("; ", " · "),
+        }
+        for a, b, edge in G.edges(data=True)
+    ]
+    columns = ["researcher_a", "openalex_a", "researcher_b", "openalex_b", "similarity", "shared"]
+    table = pd.DataFrame(rows, columns=columns)
+    return table.sort_values("similarity", ascending=False, kind="stable")

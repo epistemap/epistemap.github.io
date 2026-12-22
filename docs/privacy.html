@@ -3,48 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy · epistemap</title>
-  <style>
-    :root { color-scheme: light; --text: #191919; --muted: #666666; --accent: #353535; }
-    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--text); }
-    header, main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
-    h1 { margin: 0; font-size: 1.6rem; }
-    main { max-width: 48rem; }
-    a { color: var(--accent); }
-    nav a { margin-right: 1rem; }
-  </style>
+  <title>Privacy · Epistemap</title>
+  <meta name="description" content="What researcher and visitor information Epistemap uses, where it is hosted, and how to ask for a correction or removal.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <header>
-    <nav aria-label="Site">
-      <a href="index.html">Map</a>
-      <a href="methods.html">Methods</a>
-      <a href="privacy.html" aria-current="page">Privacy</a>
-    </nav>
-  </header>
-  <main>
-    <h1>Privacy</h1>
+  <a class="skip" href="#content">Skip to content</a>
+  <div class="page">
+    <header class="site-header">
+      <a class="wordmark" href="./">epistemap</a>
+      <nav aria-label="Site">
+        <ul>
+          <li><a href="./">Map</a></li>
+          <li><a href="methods.html">Methods</a></li>
+          <li><a href="privacy.html" aria-current="page">Privacy</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main id="content">
+      <h1>Privacy</h1>
 
-    <h2>Researcher information</h2>
-    <p>Epistemap uses public OpenAlex data (CC0). The table shows names, last known affiliations,
-       counts of works on the selected topics, community labels, and OpenAlex profile links.
-       Topic information from author profiles is used to calculate the connections on the map.</p>
+      <h2>Researcher information</h2>
+      <p>Epistemap uses public OpenAlex data (CC0). The tables and downloads show names, last
+         known affiliations, counts of works on the selected topics, community labels, and
+         OpenAlex profile links. Topic information from author profiles is used to calculate the
+         connections on the map.</p>
 
-    <h2>Visitor information and hosting</h2>
-    <p>The app uses session state to remember your selections while you use it. It caches
-       OpenAlex results for repeated selections and includes the topic and institution IDs in
-       shared map links. Visit logging and cookies are limited to what the hosting platforms
-       provide. GitHub Pages serves the website, and Streamlit Community Cloud runs the app in
-       the United States.</p>
+      <h2>Visitor information and hosting</h2>
+      <p>The app uses session state to remember your selections while you use it. It caches
+         OpenAlex results for repeated selections and includes the topic and institution IDs in
+         the page address and in shared map links. Visit logging and cookies are limited to what
+         the hosting platforms provide. GitHub Pages serves the website, and Railway runs the
+         app.</p>
 
-    <h2>Corrections and removal</h2>
-    <p>Authors can <a href="https://help.openalex.org/how-to/fixing-authors/">correct their OpenAlex profile</a>.
-       For removal from Epistemap, contact <strong>[email to be supplied before launch]</strong>.</p>
+      <h2>Corrections and removal</h2>
+      <p>Authors can <a href="https://help.openalex.org/how-to/fixing-authors/">correct their OpenAlex profile</a>.
+         For removal from Epistemap,
+         <a href="https://github.com/epistemap/epistemap.github.io/issues">open an issue in the Epistemap repository on GitHub</a>.
+         Issues there are public, so include only your name or the address of your OpenAlex
+         profile.</p>
 
-    <h2>Proposed basis for processing</h2>
-    <p>The proposed GDPR basis is legitimate interest in research discovery.</p>
-    <p><strong>Before launch, confirm the legal basis, privacy notice, and removal process with
-       the university privacy officer.</strong></p>
-  </main>
+      <h2>Proposed basis for processing</h2>
+      <p>The proposed GDPR basis is legitimate interest in research discovery.</p>
+    </main>
+    <footer class="site-footer">
+      Data from <a href="https://openalex.org">OpenAlex</a> (CC0) ·
+      <a href="https://github.com/epistemap/epistemap.github.io">Source code</a>
+    </footer>
+  </div>
 </body>
 </html>
