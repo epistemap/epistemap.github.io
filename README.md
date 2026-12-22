@@ -74,10 +74,17 @@ author-scope recordings under `tests/fixtures/` are for local verification.
    watch them. Confirm the legal basis, the privacy notice, and the removal process with the
    university privacy officer before the public beta.
 2. In [Railway](https://railway.com/), deploy a service from `epistemap/epistemap.github.io`,
-   branch `main`. Add `OPENALEX_API_KEY` under the service's Variables. Set the start command to
-   `streamlit run streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true`
-   and generate the public domain `epistemap.up.railway.app`. If the domain differs, update the
-   app address in `docs/index.html` (it appears twice) and the Railway link in this README.
+   branch `main`. Under the service's Variables, add `STREAMLIT_SECRETS_TOML` holding the contents
+   of a secrets file: the `OPENALEX_API_KEY = "..."` line from the
+   [secrets template](.streamlit/secrets.toml.example). Set this custom start command, which
+   writes that file, readable by the app alone, before the app starts:
+
+   ```bash
+   umask 077 && printf '%s\n' "$STREAMLIT_SECRETS_TOML" > .streamlit/secrets.toml && exec streamlit run streamlit_app.py --server.address=0.0.0.0 --server.port="$PORT" --server.headless=true
+   ```
+
+   Generate the public domain `epistemap.up.railway.app`. If the domain differs, update the app
+   address in `docs/index.html` (it appears twice) and the Railway link in this README.
 3. In the GitHub repository's Pages settings, choose **Deploy from a branch**, select `main`
    and `/docs`, and save. If deployment uses GitHub Actions, publish the contents of `docs/`.
 4. Open the [University of Amsterdam misinformation map](https://epistemap.github.io/?topics=T11147&inst=I887064364)
