@@ -67,7 +67,11 @@ def test_first_visit_shows_two_pickers_and_examples():
     assert at.title[0].value == "epistemap"
     topics, institutions = pickers(at)
     assert (topics["label"], institutions["label"]) == ("Topics", "Institutions (optional)")
-    assert topics["hint"] and institutions["hint"]  # each field says what to type
+    assert "any of them" in topics["hint"]  # several topics widen the map
+    assert "one or more" in institutions["hint"]  # several institutions are allowed
+    assert at.markdown[1].value == "**Find researchers who share your interests.**"
+    steps = at.markdown[3].value
+    assert steps.startswith("1. Choose one or more topics.") and "3. Select **Build map**" in steps
     assert not topics["chosen"] and not institutions["chosen"]
     assert not at.multiselect and not at.selectbox and not at.text_input
     assert not at.sidebar.children
@@ -87,7 +91,7 @@ def test_every_state_links_to_methods_privacy_and_the_data_source():
         header = at.markdown[0].value
         assert f"{SITE}/methods.html" in header and f"{SITE}/privacy.html" in header
         footer = at.caption[-1].value
-        assert "[OpenAlex](https://openalex.org) (CC0)" in footer
+        assert "[OpenAlex](https://openalex.org), an open catalogue of research (CC0)" in footer
         assert f"{SITE}/methods.html" in footer and f"{SITE}/privacy.html" in footer
         assert "github.com/epistemap" in footer
 
@@ -100,9 +104,12 @@ def test_an_example_builds_a_map_in_one_click():
     assert at.session_state["inst"] == ["I887064364"]
     assert at.query_params == {"topics": "T11147", "inst": "I887064364"}
     assert at.header[0].value == "Misinformation and Its Impacts · University of Amsterdam"
-    assert [tab.label for tab in at.tabs] == ["Map", "Researchers", "Links"]
+    assert [tab.label for tab in at.tabs] == ["Map", "Researchers", "Connections"]
     assert not at.button(key="build-map").disabled
     assert len(at.button) == 1  # the examples make way for the map
+    assert not any(
+        "Choose one or more topics" in text.value for text in at.markdown
+    )  # and the steps
 
 
 def test_shared_link_draws_an_institution_map():
@@ -115,11 +122,14 @@ def test_shared_link_draws_an_institution_map():
         {"id": "I1", "label": "University of Example (UoE) · Exampletown, NL"}
     ]
     assert at.header[0].value == "Misinformation and Its Impacts · University of Example"
-    assert [tab.label for tab in at.tabs] == ["Map", "Researchers", "Links"]
-    assert "Each dot is a researcher" in at.tabs[0].markdown[0].value
+    assert [tab.label for tab in at.tabs] == ["Map", "Researchers", "Connections"]
+    intro = at.tabs[0].markdown[0].value
+    assert "Each dot is a researcher" in intro
+    assert "does not mean they have worked together" in intro  # said in the open, not tucked away
     guide = at.tabs[0].expander[0]
     assert guide.label == "How to read the map"
-    assert "0 (no weighted overlap) to 1 (the same weighted topic mix)" in guide.markdown[0].value
+    assert "0 (nothing in common) to 1 (the same mix of interests)" in guide.markdown[0].value
+    assert "up to 150 researchers" in guide.markdown[0].value
     assert "Select a name" in at.tabs[1].markdown[0].value
     assert "Each row is one line on the map" in at.tabs[2].markdown[0].value
 
@@ -141,7 +151,12 @@ def test_shared_link_draws_an_institution_map():
     ]
     researchers, links = tables(at)
     assert len(researchers["rows"]) == 30  # the one-off authors are left out
-    assert researchers["columns"] == ["Researcher", "Affiliation", "Works on topics", "Community"]
+    assert researchers["columns"] == [
+        "Researcher",
+        "Institution",
+        "Publications on your topics",
+        "Group",
+    ]
     assert {row[0][1]: row[0][0] for row in researchers["rows"]} == {
         syn.url(node["id"]): node["name"] for node in payload["nodes"]
     }
@@ -154,18 +169,19 @@ def test_shared_link_draws_an_institution_map():
     assert all("Misinformation" not in label for label in labels)
     assert all(0.15 <= score <= 1 and labels[index] for _, _, score, index in payload["edges"])
 
-    # The links tab says in words what the lines on the map say on hover.
-    assert links["columns"] == ["Researcher", "Linked to", "Similarity", "Shared topics"]
+    # The connections tab says in words what the lines on the map say on hover.
+    assert links["columns"] == ["Researcher", "Connected to", "Similarity", "Shared interests"]
+    assert links["noun"] == "connection"
     assert len(links["rows"]) == len(payload["edges"])
     scores = [row[2] for row in links["rows"]]
     assert scores == sorted(scores, reverse=True) and links["decimals"][2] == 2
     people = {row[0][1] for row in researchers["rows"]}
     assert all(a[1] in people and b[1] in people and shared for a, b, _, shared in links["rows"])
 
-    assert at.caption[1].value == f"30 researchers · {len(payload['edges'])} links · 3 communities"
+    assert at.caption[1].value == f"30 researchers · {len(payload['edges'])} connections · 3 groups"
     assert [button.proto.label for button in at.get("download_button")] == [
         "Download researchers (CSV)",
-        "Download links (CSV)",
+        "Download connections (CSV)",
     ]
     assert at.get("popover")[0].proto.popover.label == "Share"
     link = f"{SITE}/?topics=T11147&inst=I1"
@@ -275,7 +291,7 @@ def test_removing_picks_keeps_the_last_results_until_the_next_build(monkeypatch)
     assert at.session_state["inst"] == ["I2"]
     at = tell(at, "institution", removed="I2")
     assert not at.session_state["inst"]
-    assert "shows your last build" in at.caption[0].value
+    assert "still shows your earlier choice" in at.caption[0].value
     assert at.query_params == {"topics": "T11147,T10557", "inst": "I1,I2"}
     assert tables(at) == previous_tables
     assert shared_link(at) == previous_link
@@ -322,7 +338,8 @@ def test_a_map_without_links_reports_eligible_researchers(monkeypatch):
 
     assert not at.exception
     assert not at.tabs
-    assert "no pair shared enough in their other topics" in at.info[0].value
+    assert "no two of them have enough other interests in common" in at.info[0].value
+    assert "remove an institution" in at.info[0].value  # what to try next
     assert "OpenAlex" in at.caption[-1].value  # the footer stays
 
 
@@ -331,7 +348,8 @@ def test_a_search_without_researchers_says_so(monkeypatch):
     at = app(topics="T11147", inst="I1")
 
     assert not at.exception and not at.tabs
-    assert "no researchers with at least 2 works" in at.info[0].value
+    assert "No researcher was found with at least 2 publications" in at.info[0].value
+    assert "Try a broader topic" in at.info[0].value
 
 
 @pytest.mark.parametrize(

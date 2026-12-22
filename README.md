@@ -1,9 +1,9 @@
 # epistemap.github.io
 Network maps of knowledge clusters
 
-Epistemap maps researchers whose OpenAlex profiles list selected topics, worldwide or across
-selected institutions. Connections show similarities in their other topics. Each researcher’s name in the
-tables links to their OpenAlex profile.
+Epistemap helps you find researchers who share your interests. Pick a topic to see who works on
+it, worldwide or at selected institutions. Connections show similarities in their other topics.
+Each researcher’s name in the tables links to their OpenAlex page.
 
 - [Website](https://epistemap.github.io/)
 - [App on Railway](https://epistemap.up.railway.app/), which the website embeds
@@ -28,13 +28,15 @@ PYTHONPATH=. streamlit run tests/offline_app.py
 The [offline example map](http://localhost:8501/?topics=T11147&inst=I1) shows 30 fictional
 researchers. It runs without a key.
 
-Search for topics and any institutions to include, then select **Build map**, or start from one of
-the examples on the first screen. Select a dot to open its OpenAlex profile. Hover over a line to
-see the shared topics and similarity score, or select a community in the legend to highlight it.
-With the keyboard, Tab reaches the map, the arrow keys move between researchers, and `+`, `-` and
-`0` zoom and fit. **Researchers** lists the people on the map and **Links** lists every line; each
-tab has a search box, sortable columns, and a CSV download with OpenAlex IDs. **Share** gives a
-link to the map. On the website, the address bar holds the same link.
+Search for topics and any institutions to include (several of each are allowed), then select
+**Build map**, or start from one of the examples on the first screen. Select a dot to open that
+researcher’s OpenAlex page. Point at a line to see the shared interests and similarity score, or
+select a group in the legend to highlight it. Type a name in **Find a researcher on this map** to
+highlight one person and list their closest matches. With the keyboard, Tab reaches the map, the
+arrow keys move between researchers, and `+`, `-` and `0` zoom and fit. **Researchers** lists the
+people on the map and **Connections** lists every line; each tab has a search box, sortable
+columns, and a CSV download with OpenAlex IDs. **Share** gives a link to the map. On the website,
+the address bar holds the same link.
 
 For live maps, obtain a key from [OpenAlex API settings](https://openalex.org/settings/api). In
 `.streamlit/secrets.toml`, set `OPENALEX_API_KEY` as shown in the

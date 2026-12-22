@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Methods · Epistemap</title>
-  <meta name="description" content="How Epistemap selects researchers from OpenAlex, links them by topical similarity, and groups them into communities, and what to keep in mind when reading a map.">
+  <meta name="description" content="How Epistemap chooses researchers from OpenAlex, connects those with similar interests, and groups them, and what to keep in mind when reading a map.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#ffffff">
   <link rel="stylesheet" href="site.css">
@@ -24,14 +24,33 @@
     </header>
     <main id="content">
       <h1>How Epistemap makes a map</h1>
-      <p class="lede">Choose up to 10 topics and, optionally, institutions. The map groups
-         connected researchers by research interests. Select a dot on the map, or a name in the
-         Researchers or Links tab, to open that researcher’s OpenAlex profile.</p>
+      <p class="lede">Choose up to 10 topics and, if you like, one or more institutions. The map
+         shows researchers who work on any of those topics and connects the ones whose other
+         interests are similar.</p>
+
+      <h2>In brief</h2>
+      <ul>
+        <li><strong>Who appears.</strong> Researchers with at least two publications on your
+            topics: up to 150 of them, those with the most publications first. If you choose
+            institutions, only people whose latest known institution is one of them.</li>
+        <li><strong>What a line means.</strong> Two researchers have similar interests beyond the
+            topics you chose. It does not show that they have worked together.</li>
+        <li><strong>What the colours mean.</strong> Each colour is a group of researchers whose
+            interests are close to one another.</li>
+        <li><strong>Why someone may be missing.</strong> Their record in OpenAlex may be
+            incomplete or split in two, they may have moved recently, or nobody on the map may
+            be similar enough to connect to them.</li>
+        <li><strong>Finding a person.</strong> Type a name above the map to highlight that
+            researcher and list their closest matches. Select a dot, or a name in the
+            Researchers or Connections tab, to open that researcher’s page on OpenAlex.</li>
+      </ul>
+      <p>The sections below give the details and the technical terms.</p>
 
       <h2>Which researchers appear</h2>
       <p>OpenAlex must list at least one selected topic among the author profile’s top topics. The
-         counts for the selected topics must add up to at least two. The counts come from the
-         author’s full publication record in OpenAlex.</p>
+         counts for the selected topics must add up to at least two publications (OpenAlex
+         calls them works). The counts come from the author’s full publication record in
+         OpenAlex.</p>
       <p>The institution filter matches last known OpenAlex affiliations at any selected
          institution or its sub-units. The app checks at most 1,000 candidate profiles across the
          selection, ordered by total works in OpenAlex.
@@ -39,10 +58,10 @@
          the selected topics and applies the profile criteria to them.</p>
       <p>The app takes up to 150 qualifying profiles, ordered by the sum of their selected-topic
          counts. The map and the Researchers tab show the researchers with at least one retained
-         link. A qualifying researcher can be absent if the app finds no sufficiently similar
-         neighbour. Dot size represents the selected-topic count.</p>
+         connection. A qualifying researcher can be absent if the app finds no sufficiently
+         similar neighbour. Dot size represents the selected-topic count.</p>
 
-      <h2>What a link or community means</h2>
+      <h2>What a connection or group means</h2>
       <p>Each researcher is represented by their other top topics and by the subfields of those
          topics at half weight. Topics shared by many people carry less weight. A topic shared by
          everyone in the sample carries zero weight. The app compares these weighted profiles
@@ -50,14 +69,16 @@
          weighted topic mix). The score describes topical similarity. Joint publications can
          provide separate evidence of collaboration.</p>
       <p>The five-neighbour limit keeps dense areas readable. The cutoff of 0.15 filters out
-         weak overlaps. These are visualization settings. A link appears if either
-         researcher picks the other among their five strongest qualifying neighbours, so a person
-         can have more than five visible links. Hover over or tap a link to see its cosine similarity
-         score and up to three topics or subfields that contributed most to the connection. The
-         Links tab lists the same details for every link, and both tables can be downloaded.</p>
-      <p>Louvain grouping detects communities. The legend names the largest communities by their
-         most distinctive topics or subfields and shows smaller communities in gray. Select a
-         community in the legend to highlight it. ForceAtlas2
+         weak overlaps. These are visualization settings. A connection (a link, in network
+         research) appears if either researcher picks the other among their five strongest
+         qualifying neighbours, so a person can have more than five visible connections. Point
+         at or tap a line to see its cosine similarity score and up to three topics or subfields
+         that contributed most to the connection. The app shows these as “shared interests”. The
+         Connections tab lists the same details for every connection, and both tables can be
+         downloaded.</p>
+      <p>Louvain grouping detects the groups (communities, in network research). The legend
+         names the largest groups by their most distinctive topics or subfields and shows
+         smaller groups in gray. Select a group in the legend to highlight it. ForceAtlas2
          positions the dots. A shared link reruns the same selection, and
          its map can evolve as OpenAlex updates profiles and works.</p>
 

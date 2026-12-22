@@ -111,8 +111,8 @@ def load_map(topics: tuple[str, ...], institutions: tuple[str, ...]):
             graph, has_members = network(tuple(sorted(topics)), tuple(sorted(institutions)))
             return graph, has_members, None
         except BudgetExhausted as error:
-            title = "Today’s data allowance is used up"
-            message = "Epistemap has reached its daily limit of OpenAlex requests."
+            title = "Today’s data limit is reached"
+            message = "Epistemap can fetch only so much from OpenAlex each day."
             if error.reset_seconds is not None:
                 reset_at = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=error.reset_seconds)
                 message += f" Try again after {reset_at:%H:%M} UTC."
@@ -120,7 +120,10 @@ def load_map(topics: tuple[str, ...], institutions: tuple[str, ...]):
                 message += " Try again tomorrow."
         except (OpenAlexUnavailable, RequestException):
             title = "OpenAlex did not respond"
-            message = "The map could not be loaded. Select Build map to try again in a moment."
+            message = (
+                "OpenAlex, where the data comes from, did not answer. Select Build map to try "
+                "again in a moment."
+            )
     return None, False, (title, message)
 
 
@@ -168,7 +171,10 @@ def pickers() -> None:
         picked, removed = picker(
             "topic-picker",
             label="Topics",
-            hint=f"Search by name or keyword. Choose up to {MAX_TOPICS}.",
+            hint=(
+                f"Type a research area or keyword. Add up to {MAX_TOPICS}: the map shows "
+                "researchers working on any of them."
+            ),
             placeholder="Search topics",
             noun="topic",
             chosen=[(t, topic_name(t)) for t in topics],
@@ -184,7 +190,10 @@ def pickers() -> None:
         picked, removed = picker(
             "institution-picker",
             label="Institutions (optional)",
-            hint="Search by name, acronym, or city. Leave empty to search worldwide.",
+            hint=(
+                "Optional. Add one or more universities or institutes, or leave empty to look "
+                "worldwide."
+            ),
             placeholder="Search institutions",
             noun="institution",
             chosen=[(i, inst_label(i)) for i in institutions],
@@ -220,7 +229,7 @@ def examples() -> None:
     if not ready:
         return
     st.space("small")
-    st.caption("Or start from an example")
+    st.caption("Or open an example map")
     with st.container(horizontal=True):
         for n, (topics, institutions) in enumerate(ready):
             place = inst_name(institutions[0]) if institutions else "worldwide"
@@ -258,16 +267,14 @@ def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -
         return
     if graph.number_of_nodes() == 0:
         reason = (
-            "The search found matching researchers, but no pair shared enough in their other "
-            "topics to draw a line."
+            "There are researchers on these topics, but no two of them have enough other "
+            "interests in common to connect."
             if has_members
-            else f"The search found no researchers with at least {MIN_WORKS} works on those topics."
+            else f"No researcher was found with at least {MIN_WORKS} publications on these topics."
         )
-        st.info(
-            f"{reason} Change the topics or institutions and build the map again.",
-            title="No map for this selection",
-            icon=":material/info:",
-        )
+        advice = "Try a broader topic or add more topics"
+        advice += ", or remove an institution." if institutions else "."
+        st.info(f"{reason} {advice}", title="No map for this selection", icon=":material/info:")
         return
 
     heading = st.container(gap=None)
@@ -276,31 +283,42 @@ def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -
         with st.popover("Share", icon=":material/link:"):
             st.markdown("**Link to this map**")
             st.code(link, language=None, wrap_lines=True)
-            st.caption("The link runs the same selection again. OpenAlex updates can change it.")
-    communities = len({community for _, community in graph.nodes(data="community")})
+            st.caption(
+                "Anyone opening this link sees a map of the same topics and institutions. It can "
+                "change a little as OpenAlex adds publications."
+            )
+    groups = len({group for _, group in graph.nodes(data="community")})
     heading.caption(
         f"{counted(graph.number_of_nodes(), 'researcher')} · "
-        f"{counted(graph.number_of_edges(), 'link')} · "
-        f"{counted(communities, 'community', 'communities')}"
+        f"{counted(graph.number_of_edges(), 'connection')} · "
+        f"{counted(groups, 'group')}"
     )
 
-    map_tab, people_tab, links_tab = st.tabs(["Map", "Researchers", "Links"])
+    map_tab, people_tab, links_tab = st.tabs(["Map", "Researchers", "Connections"])
     with map_tab:
         st.markdown(
-            "Each dot is a researcher. Larger dots show more works on your selected topics. "
-            "Lines link researchers with similar interests beyond those topics.",
+            "Each dot is a researcher; a bigger dot means more publications on your topics. "
+            "A line joins two researchers whose other interests are similar. It does not mean "
+            "they have worked together. Colours show groups with similar interests.",
             width=TEXT_WIDTH,
         )
         with st.expander("How to read the map", icon=":material/info:"):
             st.markdown(
-                "**Similarity** measures how closely two researchers’ other topics line up. "
-                "The score runs from 0 (no weighted overlap) to 1 (the same weighted topic mix). "
-                "Topics shared by fewer researchers carry more weight. To check for "
-                "collaboration, look for joint publications in their profiles.\n\n"
-                "**Colors** show groups with similar research interests. The legend names the "
-                "groups by their most distinctive topics and fields; select a group there to "
-                "highlight it.\n\n"
-                "The map and tables include researchers connected by at least one line. "
+                "- **Dots** are researchers. A bigger dot means more publications on your "
+                "topics.\n"
+                "- **Lines** join two researchers whose other research interests overlap. To "
+                "see whether they have worked together, look at the publications on their "
+                "OpenAlex pages.\n"
+                "- **Similarity** is a score from 0 (nothing in common) to 1 (the same mix of "
+                "interests). Interests that few researchers share count for more.\n"
+                "- **Colours** mark groups of researchers with similar interests. The legend "
+                "names each group by what sets it apart; select a group there to highlight "
+                "it.\n"
+                f"- **Who is shown**: up to {MAX_NODES} researchers, those with the most "
+                "publications on your topics first, and only those connected to at least one "
+                "other. The map may not include everyone who works on these topics.\n"
+                "- **Find a researcher** by typing a name above the map. Their closest "
+                "matches are listed below it.\n\n"
                 f"The [methods page]({SITE}/methods.html) explains each step."
             )
         show_network(graph, link)
@@ -313,33 +331,34 @@ def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -
 def show_people(graph: nx.Graph, link: str) -> None:
     people = nw.node_table(graph)
     st.markdown(
-        "Select a name to open the researcher’s OpenAlex profile. Affiliations come from "
-        "the latest year in which their publications listed an institution.",
+        "Select a name to open that researcher’s page on OpenAlex, which lists their "
+        "publications. The institution is the one named on their most recent publications, so "
+        "a recent move may not show yet.",
         width=TEXT_WIDTH,
     )
     show_table(
         "researcher-table",
         caption="Researchers on the map",
         noun="researcher",
-        placeholder="Name, affiliation, or community",
-        columns=["Researcher", "Affiliation", "Works on topics", "Community"],
-        widths=["12rem", "14rem", "9.5rem", None],
+        placeholder="Name, institution, or group",
+        columns=["Researcher", "Institution", "Publications on your topics", "Group"],
+        widths=["12rem", "14rem", "9rem", None],
         rows=[
             ((name, profile), affiliations, int(works), community)
             for name, profile, affiliations, works, community in people[
                 ["label", "openalex", "affiliations", "works_on_theme", "community_label"]
             ].itertuples(index=False, name=None)
         ],
-        sort_by="Works on topics",
+        sort_by="Publications on your topics",
         scope=link,
     )
     csv = people.rename(
         columns={
             "label": "Researcher",
-            "openalex": "OpenAlex profile",
-            "affiliations": "Affiliation",
-            "works_on_theme": "Works on topics",
-            "community_label": "Community",
+            "openalex": "OpenAlex page",
+            "affiliations": "Institution",
+            "works_on_theme": "Publications on selected topics",
+            "community_label": "Group",
         }
     )
     st.download_button(
@@ -356,16 +375,16 @@ def show_people(graph: nx.Graph, link: str) -> None:
 def show_links(graph: nx.Graph, link: str) -> None:
     links = nw.edge_table(graph)
     st.markdown(
-        "Each row is one line on the map. Similarity runs from 0 to 1. The shared topics are "
-        "those that contributed most to the link.",
+        "Each row is one line on the map: two researchers and the interests they have most "
+        "in common. Similarity runs from 0 (nothing in common) to 1 (the same mix of interests).",
         width=TEXT_WIDTH,
     )
     show_table(
         "link-table",
-        caption="Links between researchers on the map",
-        noun="link",
-        placeholder="Name or shared topic",
-        columns=["Researcher", "Linked to", "Similarity", "Shared topics"],
+        caption="Connections between researchers on the map",
+        noun="connection",
+        placeholder="Name or shared interest",
+        columns=["Researcher", "Connected to", "Similarity", "Shared interests"],
         widths=["12rem", "12rem", "7rem", None],
         rows=[
             ((name, profile), (other, other_profile), float(similarity), shared)
@@ -384,13 +403,13 @@ def show_links(graph: nx.Graph, link: str) -> None:
             "researcher_b": "Researcher B",
             "openalex_b": "OpenAlex B",
             "similarity": "Similarity",
-            "shared": "Shared topics",
+            "shared": "Shared interests",
         }
     )
     st.download_button(
-        "Download links (CSV)",
+        "Download connections (CSV)",
         csv.to_csv(index=False).encode("utf-8-sig"),
-        file_name="epistemap-links.csv",
+        file_name="epistemap-connections.csv",
         mime="text/csv",
         icon=":material/download:",
         key="download-links",
@@ -399,7 +418,7 @@ def show_links(graph: nx.Graph, link: str) -> None:
 
 
 def footer() -> None:
-    source = "Data from [OpenAlex](https://openalex.org) (CC0)"
+    source = "Data from [OpenAlex](https://openalex.org), an open catalogue of research (CC0)"
     if day := lists_updated():
         source += f", topic and institution lists updated {day}"
     st.space("medium")
@@ -419,10 +438,13 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
         st.markdown(
             f"[Methods]({SITE}/methods.html) · [Privacy]({SITE}/privacy.html)", width="content"
         )
-    st.markdown(
-        "Find the researchers working on a topic, and see how their wider interests connect them.",
-        width=TEXT_WIDTH,
-    )
+    with st.container(gap="xsmall"):
+        st.markdown("**Find researchers who share your interests.**", width=TEXT_WIDTH)
+        st.markdown(
+            "Pick a topic to see who works on it, at your university or worldwide, and whose "
+            "interests overlap.",
+            width=TEXT_WIDTH,
+        )
     st.space("small")
 
     if not TOPICS or not INSTITUTIONS:
@@ -444,6 +466,15 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
             "submitted_scope", (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
         )
 
+        if not st.session_state["submitted_scope"][0]:  # no map yet: say how to get one
+            st.markdown(
+                "1. Choose one or more topics.\n"
+                "2. Add institutions, or leave them out to look worldwide.\n"
+                "3. Select **Build map**.\n\n"
+                "Topics are research areas from OpenAlex, an open catalogue of research. Type a "
+                "keyword, such as “fake news”, to find the closest ones.",
+                width=TEXT_WIDTH,
+            )
         pickers()
         draft = (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
         with st.container(horizontal=True, vertical_alignment="center"):
@@ -455,7 +486,9 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
             if not draft[0]:
                 st.caption("Choose at least one topic to build a map.")
             elif topics and draft != (topics, institutions):
-                st.caption("The map below shows your last build. Select Build map to update it.")
+                st.caption(
+                    "The map below still shows your earlier choice. Select Build map to update it."
+                )
 
         share = {"topics": ",".join(topics), "inst": ",".join(institutions)}
         share = {name: ids for name, ids in share.items() if ids}
