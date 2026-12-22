@@ -10,7 +10,16 @@ _MAP = st.components.v2.component(
     html="""
         <section class="network" aria-label="Researcher network">
           <div class="toolbar">
-            <span class="hint"></span>
+            <div class="finder">
+              <label for="find">Find a researcher on this map</label>
+              <div class="find-field">
+                <input id="find" type="text" role="combobox" aria-autocomplete="list"
+                       aria-expanded="false" aria-controls="found" autocomplete="off"
+                       autocapitalize="off" spellcheck="false" placeholder="Type a name">
+                <ul class="found" id="found" role="listbox" aria-label="Researchers on this map"
+                    hidden></ul>
+              </div>
+            </div>
             <div class="controls" role="group" aria-label="Map controls">
               <button type="button" data-zoom="out" aria-label="Zoom out"
                       title="Zoom out (−)">−</button>
@@ -20,13 +29,14 @@ _MAP = st.components.v2.component(
                       title="Fit the network to the view (0)">Fit</button>
             </div>
           </div>
+          <p class="hint"></p>
           <div class="plot">
             <svg width="100%" height="100%" role="group" tabindex="0"
-                 aria-label="Network of researchers linked by similar research interests.
+                 aria-label="Map of researchers connected by similar research interests.
                  Press Tab to reach the researchers, then use the arrow keys to move between
-                 them and Enter to open a profile. With the map itself focused, the arrow keys
-                 pan, and plus, minus and zero zoom. The Researchers and Links tabs hold the
-                 same information as tables.">
+                 them and Enter to open a researcher's OpenAlex page. With the map itself
+                 focused, the arrow keys move it, and plus, minus and zero zoom. The
+                 Researchers and Connections tabs hold the same information as tables.">
               <g class="layout">
                 <g class="edges" aria-hidden="true"></g>
                 <path class="group-edges" aria-hidden="true" vector-effect="non-scaling-stroke"/>
@@ -38,12 +48,23 @@ _MAP = st.components.v2.component(
               <strong></strong><span></span>
             </div>
           </div>
+          <div class="matches" hidden>
+            <div class="matches-head">
+              <h3 id="matches-title" tabindex="-1"></h3>
+              <button type="button" class="clear">Clear</button>
+            </div>
+            <p class="about"></p>
+            <p class="scale">Most similar first. Similarity runs from 0 (nothing in common) to 1
+              (the same mix of interests). Select a name to move to that researcher.</p>
+            <ol aria-labelledby="matches-title"></ol>
+          </div>
           <div class="legend">
             <div class="legend-heading" id="legend-heading">
-              Research communities <span>Select one to highlight it.</span>
+              Groups with similar interests <span>Select one to highlight it.</span>
             </div>
             <ul aria-labelledby="legend-heading"></ul>
           </div>
+          <p class="unseen status" role="status"></p>
         </section>
     """,
     css="""
@@ -52,6 +73,8 @@ _MAP = st.components.v2.component(
             --paper: var(--st-background-color, #ffffff);
             --muted: color-mix(in srgb, var(--ink) 68%, var(--paper));
             --rule: var(--st-border-color, #d6d6d6);
+            --edge: color-mix(in srgb, var(--ink) 50%, var(--paper));
+            --panel: var(--st-secondary-background-color, #f4f4f4);
             color: var(--ink);
             background: var(--paper);
             border: 1px solid var(--rule);
@@ -64,10 +87,80 @@ _MAP = st.components.v2.component(
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 8px 16px;
-            padding: 10px 12px 10px 16px;
+            padding: 10px 12px 0 16px;
+            font-size: .8125rem;
+        }
+        .finder {
+            display: flex;
+            flex: 1 1 18rem;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px 10px;
+            min-width: 0;
+        }
+        .finder label { font-weight: 600; }
+        .find-field { position: relative; flex: 0 1 16rem; min-width: min(100%, 11rem); }
+        .find-field input {
+            box-sizing: border-box;
+            width: 100%;
+            height: 36px;
+            padding: 0 10px;
+            border: 1px solid var(--edge);
+            border-radius: var(--st-base-radius, 4px);
+            background: var(--paper);
+            color: var(--ink);
+            font: inherit;
+            font-size: 1rem;
+        }
+        .find-field input:focus {
+            outline: 0;
+            border-color: var(--ink);
+            box-shadow: 0 0 0 1px var(--ink);
+        }
+        .find-field input::placeholder { color: var(--muted); opacity: 1; }
+        .found {
+            position: absolute;
+            z-index: 5;
+            top: calc(100% + 4px);
+            left: 0;
+            box-sizing: border-box;
+            width: max(100%, 19rem);
+            max-width: calc(100vw - 64px);
+            max-height: 19rem;
+            margin: 0;
+            padding: 4px;
+            overflow-y: auto;
+            list-style: none;
+            background: var(--paper);
+            border: 1px solid var(--edge);
+            border-radius: var(--st-base-radius, 4px);
+            box-shadow: 0 8px 24px rgb(0 0 0 / .12);
+            font-size: .875rem;
+            line-height: 1.35;
+        }
+        .found[hidden], .matches[hidden] { display: none; }
+        .found li { padding: 6px 10px; border-radius: 3px; cursor: pointer; }
+        .found li[aria-selected="true"] {
+            background: var(--panel);
+            box-shadow: inset 2px 0 0 var(--ink);
+        }
+        .found li.note { color: var(--muted); cursor: default; }
+        .found .detail { display: block; font-size: .8125rem; color: var(--muted); }
+        .hint {
+            margin: 0;
+            padding: 8px 16px 10px;
             border-bottom: 1px solid var(--rule);
             font-size: .8125rem;
             color: var(--muted);
+        }
+        .unseen {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
         }
         .controls { display: flex; gap: 4px; }
         .controls button {
@@ -83,7 +176,7 @@ _MAP = st.components.v2.component(
             cursor: pointer;
         }
         .controls button:not([data-zoom="reset"]) { font-size: 1.125rem; }
-        .controls button:hover { background: var(--st-secondary-background-color, #f4f4f4); }
+        .controls button:hover, .clear:hover { background: var(--panel); }
         .controls button:disabled { opacity: .46; cursor: default; }
         button:focus-visible, svg:focus-visible {
             outline: 2px solid var(--ink);
@@ -95,6 +188,7 @@ _MAP = st.components.v2.component(
         .edges, .group-edges, .neighbors { fill: none; pointer-events: none; }
         .edges { stroke: color-mix(in srgb, var(--ink) 28%, var(--paper)); opacity: .8; }
         .group-edges { stroke: var(--muted); stroke-width: 1px; }
+        .group-edges.strong { stroke: var(--ink); stroke-width: 1.25px; }
         .neighbors { stroke: var(--ink); stroke-width: 1.5px; }
         .nodes a { cursor: pointer; outline: none; }
         .node-hit { fill: transparent; r: calc(max(12px, var(--radius)) / var(--scale)); }
@@ -107,7 +201,8 @@ _MAP = st.components.v2.component(
         .nodes a:hover .node-dot, .nodes a:focus-visible .node-dot, .nodes a.active .node-dot {
             stroke: var(--ink);
         }
-        .nodes a:focus-visible .node-dot { stroke-width: 3px; }
+        .nodes a:focus-visible .node-dot, .nodes a.picked .node-dot { stroke-width: 3px; }
+        .nodes a.picked .node-dot { stroke: var(--ink); }
         .lit .edges { opacity: .25; }
         .lit .nodes a.dim { opacity: .16; }
         .tooltip {
@@ -123,6 +218,54 @@ _MAP = st.components.v2.component(
             line-height: 1.4;
         }
         .tooltip span { display: block; margin-top: 2px; font-size: .75rem; white-space: pre-line; }
+        .matches { padding: 12px 16px 14px; border-top: 1px solid var(--rule); font-size: .875rem; }
+        .matches-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .matches h3 { margin: 0; font: 600 .9375rem/1.3 var(--st-font, inherit); outline: none; }
+        .clear {
+            flex: none;
+            min-height: 30px;
+            padding: 2px 12px;
+            border: 1px solid var(--rule);
+            border-radius: var(--st-button-radius, 4px);
+            background: var(--paper);
+            color: var(--ink);
+            font: inherit;
+            cursor: pointer;
+        }
+        .about, .scale { margin: 4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+        .about a { color: var(--ink); text-underline-offset: .15em; }
+        .matches ol { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
+        .matches li {
+            display: grid;
+            grid-template-columns: minmax(0, 15rem) 2.75rem minmax(0, 1fr);
+            align-items: baseline;
+            gap: 0 12px;
+        }
+        .matches li button {
+            justify-self: start;
+            min-height: 28px;
+            margin-left: -6px;
+            padding: 3px 6px;
+            border: 0;
+            border-radius: var(--st-base-radius, 4px);
+            background: none;
+            color: var(--ink);
+            font: inherit;
+            text-align: left;
+            text-decoration: underline;
+            text-decoration-thickness: 1px;
+            text-underline-offset: .15em;
+            overflow-wrap: anywhere;
+            cursor: pointer;
+        }
+        .matches li button:hover { text-decoration-thickness: 2px; }
+        .score { font-variant-numeric: tabular-nums; }
+        .why { color: var(--muted); overflow-wrap: anywhere; }
         .legend { padding: 12px 16px 14px; border-top: 1px solid var(--rule); font-size: .8125rem; }
         .legend-heading { font-weight: 600; margin-bottom: 6px; }
         .legend-heading span { font-weight: 400; color: var(--muted); margin-left: 6px; }
@@ -145,23 +288,29 @@ _MAP = st.components.v2.component(
             text-align: left;
             cursor: pointer;
         }
-        .legend button:hover { background: var(--st-secondary-background-color, #f4f4f4); }
+        .legend button:hover { background: var(--panel); }
         .legend button[aria-pressed="true"] {
-            background: var(--st-secondary-background-color, #f4f4f4);
+            background: var(--panel);
             box-shadow: inset 0 0 0 1px var(--ink);
         }
         .legend button span:last-child { overflow-wrap: anywhere; }
         .swatch { display: inline-block; flex: 0 0 10px; height: 10px; border-radius: 50%; }
         @media (max-width: 600px) {
             .plot { height: clamp(320px, 95vw, 480px); }
-            .toolbar { padding-block: 8px; }
+            .toolbar { padding-top: 8px; }
+            .find-field { flex-basis: 100%; }
             .legend-heading span { display: block; margin: 2px 0 0; }
+            .matches li { grid-template-columns: minmax(0, 1fr) auto; }
+            .why { grid-column: 1 / -1; margin-bottom: 6px; }
         }
     """,
     js=r"""
         const instances = new WeakMap();
         const svgNS = "http://www.w3.org/2000/svg";
         const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+        const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+        // "Müller" is found by "muller": compare without accents or capitals.
+        const fold = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
         function svgElement(tag, attributes = {}) {
             const element = document.createElementNS(svgNS, tag);
@@ -189,10 +338,13 @@ _MAP = st.components.v2.component(
             const controls = [...parentElement.querySelectorAll("[data-zoom]")];
             const groupEdges = svg.querySelector(".group-edges");
             parentElement.querySelector(".hint").textContent = matchMedia("(hover: none)").matches
-                ? "Tap a dot or a line for details. Tap a dot again to open its OpenAlex profile."
-                : "Hover over a dot or a line for details. Select a dot to open its OpenAlex "
-                    + "profile.";
-            const records = new Map(data.nodes.map(node => [node.id, { ...node, lines: [] }]));
+                ? "Tap a dot or a line for details. Tap a dot again to open that researcher’s "
+                    + "OpenAlex page."
+                : "Point at a dot or a line for details. Select a dot to open that researcher’s "
+                    + "OpenAlex page.";
+            const records = new Map(
+                data.nodes.map(node => [node.id, { ...node, lines: [], ties: [] }])
+            );
             const paths = new Map();
             const segments = [];
             for (const [source, target, weight, summary] of data.edges) {
@@ -209,6 +361,11 @@ _MAP = st.components.v2.component(
                 paths.get(width).push(line);
                 a.lines.push(line);
                 b.lines.push(line);
+                a.ties.push({ other: b, weight, shared });
+                b.ties.push({ other: a, weight, shared });
+            }
+            for (const node of records.values()) {
+                node.near = new Set(node.ties.map(({ other }) => other));
             }
             edges.replaceChildren(...Array.from(paths, ([width, lines]) =>
                 svgElement("path", {
@@ -217,7 +374,8 @@ _MAP = st.components.v2.component(
                 })
             ));
 
-            let lit = null;  // the colour of the highlighted community, if any
+            let lit = null;  // the colour of the highlighted group, if any
+            let person = null;  // or the one researcher picked in the search box
             const keys = data.legend.map(({ color, label }) => {
                 const item = document.createElement("li");
                 const button = document.createElement("button");
@@ -229,25 +387,229 @@ _MAP = st.components.v2.component(
                 const text = document.createElement("span");
                 text.textContent = label;
                 button.append(swatch, text);
-                button.onclick = () => highlight(lit === color ? null : color);
+                button.onclick = () => {
+                    find.value = "";
+                    show(lit === color ? null : color, null);
+                };
                 item.append(button);
                 return { item, button, color };
             });
             legend.replaceChildren(...keys.map(({ item }) => item));
 
-            function highlight(color) {
+            // Highlight one group, or one researcher with their connections, or nothing.
+            function show(color, who) {
                 lit = color;
-                svg.classList.toggle("lit", lit !== null);
+                person = who;
+                svg.classList.toggle("lit", lit !== null || person !== null);
                 for (const key of keys) {
                     key.button.setAttribute("aria-pressed", String(key.color === lit));
                 }
                 for (const node of records.values()) {
-                    node.link.classList.toggle("dim", lit !== null && node.color !== lit);
+                    const kept = person ? node === person || person.near.has(node)
+                        : lit === null || node.color === lit;
+                    node.link.classList.toggle("dim", !kept);
+                    node.link.classList.toggle("picked", node === person);
                 }
-                const inside = segments.filter(({ a, b }) => a.color === lit && b.color === lit);
-                if (inside.length) groupEdges.setAttribute("d", inside.map(e => e.line).join(" "));
+                const lines = person ? person.lines : segments
+                    .filter(({ a, b }) => lit !== null && a.color === lit && b.color === lit)
+                    .map(edge => edge.line);
+                if (lines.length) groupEdges.setAttribute("d", lines.join(" "));
                 else groupEdges.removeAttribute("d");
+                groupEdges.classList.toggle("strong", person !== null);
+                listMatches();
             }
+
+            // The picked researcher's connections, most similar first, under the map.
+            const panel = parentElement.querySelector(".matches");
+            const panelTitle = panel.querySelector("h3");
+            const about = panel.querySelector(".about");
+            const matchList = panel.querySelector("ol");
+            function listMatches() {
+                panel.hidden = !person;
+                if (!person) {
+                    matchList.replaceChildren();
+                    return;
+                }
+                panelTitle.textContent = `Closest matches for ${person.name}`;
+                const count = person.works === 1 ? "publication" : "publications";
+                about.replaceChildren([
+                    person.affiliations,
+                    `${person.works} ${count} on your topics`,
+                    `Group: ${person.community}`,
+                ].filter(Boolean).join(" · "));
+                if (/^A[0-9]+$/.test(person.id)) {
+                    const page = document.createElement("a");
+                    page.href = `https://openalex.org/${person.id}`;
+                    page.target = "_blank";
+                    page.rel = "noopener noreferrer";
+                    page.textContent = "OpenAlex page";
+                    page.setAttribute(
+                        "aria-label", `OpenAlex page for ${person.name} (opens in a new tab)`
+                    );
+                    about.append(" · ", page);
+                }
+                const ties = [...person.ties].sort((one, two) => two.weight - one.weight);
+                matchList.replaceChildren(...ties.map(({ other, weight, shared }) => {
+                    const row = document.createElement("li");
+                    const name = document.createElement("button");
+                    name.type = "button";
+                    name.textContent = other.name;
+                    name.onclick = () => {
+                        choose(other);
+                        panelTitle.focus();  // the list was redrawn: land on its new heading
+                    };
+                    const score = document.createElement("span");
+                    score.className = "score";
+                    const word = document.createElement("span");
+                    word.className = "unseen";
+                    word.textContent = "Similarity ";
+                    score.append(word, weight.toFixed(2));
+                    const why = document.createElement("span");
+                    why.className = "why";
+                    why.textContent = shared;
+                    row.append(name, score, why);
+                    return row;
+                }));
+            }
+            panel.querySelector(".clear").onclick = () => {
+                find.value = "";
+                show(null, null);
+                say("Highlight cleared.");
+                find.focus();
+            };
+
+            // Find a researcher by name among those on the map; nothing leaves the browser.
+            const find = parentElement.querySelector("#find");
+            const found = parentElement.querySelector(".found");
+            const status = parentElement.querySelector(".status");
+            const people = Array.from(records.values(), node => ({ node, key: fold(node.name) }));
+            let hits = [], marked = -1;
+
+            function say(text) {
+                status.textContent = "";
+                requestAnimationFrame(() => { status.textContent = text; });
+            }
+
+            function closeFound() {
+                found.hidden = true;
+                marked = -1;
+                find.setAttribute("aria-expanded", "false");
+                find.removeAttribute("aria-activedescendant");
+            }
+
+            function mark(index) {
+                const items = found.querySelectorAll('[role="option"]');
+                marked = items.length ? (index + items.length) % items.length : -1;
+                items.forEach((item, i) => {
+                    item.setAttribute("aria-selected", String(i === marked));
+                });
+                if (items[marked]) {
+                    find.setAttribute("aria-activedescendant", items[marked].id);
+                    items[marked].scrollIntoView({ block: "nearest" });
+                } else {
+                    find.removeAttribute("aria-activedescendant");
+                }
+            }
+
+            function search() {
+                const terms = fold(find.value).split(/\s+/).filter(Boolean);
+                if (!terms.length) {
+                    closeFound();
+                    return;
+                }
+                // Names that start with the text first, then names with a word that does.
+                const rank = key => key.startsWith(terms[0]) ? 0
+                    : key.split(" ").some(word => word.startsWith(terms[0])) ? 1 : 2;
+                const all = people.filter(({ key }) => terms.every(term => key.includes(term)));
+                hits = all
+                    .sort((one, two) => rank(one.key) - rank(two.key)
+                        || byName.compare(one.node.name, two.node.name))
+                    .slice(0, 8)
+                    .map(({ node }) => node);
+                const rows = hits.map((node, i) => {
+                    const row = document.createElement("li");
+                    row.id = `found-${i}`;
+                    row.setAttribute("role", "option");
+                    const name = document.createElement("span");
+                    name.textContent = node.name;
+                    row.append(name);
+                    if (node.affiliations) {
+                        const detail = document.createElement("span");
+                        detail.className = "detail";
+                        detail.textContent = node.affiliations;
+                        row.append(detail);
+                    }
+                    row.onclick = () => pick(node);
+                    row.onpointermove = () => marked !== i && mark(i);
+                    return row;
+                });
+                if (!rows.length) {
+                    const note = document.createElement("li");
+                    note.className = "note";
+                    note.setAttribute("role", "presentation");
+                    note.textContent = "No one on this map has that name.";
+                    rows.push(note);
+                    say(note.textContent);
+                } else {
+                    const more = all.length > hits.length ? ` of ${all.length}` : "";
+                    say(`${hits.length}${more} ${all.length === 1 ? "match" : "matches"}`);
+                }
+                found.replaceChildren(...rows);
+                found.scrollTop = 0;
+                found.hidden = false;
+                find.setAttribute("aria-expanded", "true");
+                mark(hits.length ? 0 : -1);
+            }
+
+            function pick(node) {
+                closeFound();
+                choose(node);
+            }
+
+            function choose(node) {
+                find.value = node.name;
+                show(null, node);
+                reach(node);
+                const [x, y] = locate(node);
+                if (x < 24 || x > width - 24 || y < 24 || y > height - 24) {
+                    dx += width / 2 - x;
+                    dy += height / 2 - y;
+                    paint();
+                }
+                const ties = node.ties.length;
+                say(`${node.name} is highlighted. ${ties} ${ties === 1 ? "connection is"
+                    : "connections are"} listed below the map.`);
+            }
+
+            find.value = "";
+            closeFound();
+            find.oninput = search;
+            find.onblur = closeFound;
+            found.onmousedown = event => event.preventDefault();  // keep the cursor in the box
+            find.onkeydown = event => {
+                const { key } = event;
+                if (key === "ArrowDown" || key === "ArrowUp") {
+                    event.preventDefault();
+                    if (found.hidden) search();
+                    else mark(marked + (key === "ArrowDown" ? 1 : -1));
+                } else if (key === "Enter") {
+                    if (!found.hidden && hits[marked]) {
+                        event.preventDefault();
+                        pick(hits[marked]);
+                    }
+                } else if (key === "Escape") {
+                    if (!found.hidden) {
+                        event.stopPropagation();
+                        closeFound();
+                    } else if (find.value || person) {
+                        find.value = "";
+                        if (person) {
+                            show(null, null);
+                            say("Highlight cleared.");
+                        }
+                    }
+                }
+            };
 
             const xs = data.nodes.map(({ x }) => x);
             const ys = data.nodes.map(({ y }) => y);
@@ -293,11 +655,11 @@ _MAP = st.components.v2.component(
                 activeNode = node;
                 node.link.classList.add("active");
                 tipTitle.textContent = node.name;
-                const works = node.works === 1 ? "work" : "works";
+                const count = node.works === 1 ? "publication" : "publications";
                 tipDetails.textContent = [
                     node.affiliations,
-                    `${node.works} ${works} on selected topics`,
-                    `Community: ${node.community}`,
+                    `${node.works} ${count} on your topics`,
+                    `Group: ${node.community}`,
                 ].filter(Boolean).join("\n");
                 neighbors.setAttribute("d", node.lines.join(" "));
                 tip.hidden = false;
@@ -328,7 +690,7 @@ _MAP = st.components.v2.component(
                 if (activeEdge !== nearest) {
                     activeEdge = nearest;
                     tipTitle.textContent = `${nearest.a.name} ↔ ${nearest.b.name}`;
-                    const score = `Topic similarity ${nearest.weight.toFixed(2)} out of 1`;
+                    const score = `Similarity ${nearest.weight.toFixed(2)} out of 1`;
                     tipDetails.textContent = nearest.shared ? `${nearest.shared}\n${score}` : score;
                     neighbors.setAttribute("d", nearest.line);
                     tip.hidden = false;
@@ -337,15 +699,15 @@ _MAP = st.components.v2.component(
             }
 
             nodes.replaceChildren(...Array.from(records.values(), node => {
-                const works = node.works === 1 ? "work" : "works";
-                const links = node.lines.length === 1 ? "link" : "links";
+                const count = node.works === 1 ? "publication" : "publications";
+                const ties = node.lines.length === 1 ? "connection" : "connections";
                 const link = svgElement("a", {
                     "aria-label": [
                         node.affiliations ? `${node.name}, ${node.affiliations}` : node.name,
-                        `${node.works} ${works} on the selected topics`,
-                        `Community: ${node.community}`,
-                        `${node.lines.length} ${links}`,
-                        "Opens the OpenAlex profile in a new tab",
+                        `${node.works} ${count} on your topics`,
+                        `Group: ${node.community}`,
+                        `${node.lines.length} ${ties}`,
+                        "Opens their OpenAlex page in a new tab",
                     ].join(". "),
                     target: "_blank",
                     rel: "noopener noreferrer",
@@ -555,6 +917,7 @@ _MAP = st.components.v2.component(
                     paint();
                 }
             });
+            show(null, null);
             fit();
             const dispose = () => {
                 cancelAnimationFrame(hoverFrame);
@@ -587,7 +950,7 @@ def show_network(graph: nx.Graph, scope: str) -> None:
                 "works": node["works_on_theme"],
             }
         )
-        label = "Other communities" if node["color"] == nw.OTHER_COLOR else node["community_label"]
+        label = "Other groups" if node["color"] == nw.OTHER_COLOR else node["community_label"]
         legend[node["color"]] = (node["community"], label)
     colors = [
         {"color": color, "label": label}

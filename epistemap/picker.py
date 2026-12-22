@@ -281,7 +281,8 @@ _PICKER = st.components.v2.component(
                         note.className = "note";
                         note.setAttribute("role", "presentation");
                         note.textContent = text.trim().length < least
-                            ? "Keep typing to search." : "No matches. Try another spelling.";
+                            ? "Keep typing to search."
+                            : "No matches. Try another word or spelling.";
                         rows.push(note);
                         say(note.textContent);
                     } else {
