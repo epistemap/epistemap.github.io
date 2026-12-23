@@ -72,9 +72,9 @@ def test_first_visit_shows_two_pickers_and_little_else():
     assert "one or more" in institutions["hint"]  # several institutions are allowed
     said = [text.value for text in at.markdown]
     assert said[1] == (
-        "**Find researchers who share your interests, across disciplines and universities.**"
+        "**Find researchers who share your interests, across disciplines and universities**"
     )
-    assert len(said) == 3  # the Methods link, the purpose, and one line on what to do
+    assert len(said) == 3  # the links, the purpose, and one line on what to do
     assert not topics["chosen"] and not institutions["chosen"]
     assert not at.multiselect and not at.selectbox and not at.text_input
     assert not at.sidebar.children
@@ -86,8 +86,7 @@ def test_first_visit_shows_two_pickers_and_little_else():
 
 def test_every_state_links_to_the_readme_and_names_the_data_source():
     for at in (app(), app(topics="T11147", inst="I1")):
-        assert at.markdown[0].value == f"[Methods]({README})"
-        assert "[OpenAlex](https://openalex.org)" in at.markdown[2].value
+        assert at.markdown[0].value == f"[Methods]({README})&emsp;[Data](https://openalex.org)"
         assert not any("privacy" in text.value.lower() for text in [*at.markdown, *at.caption])
 
 

@@ -30,8 +30,9 @@ st.set_page_config(
 )
 SITE = "https://epistemap.github.io"
 METHODS = "https://github.com/epistemap/epistemap.github.io#readme"  # the README explains it all
+DATA = "https://openalex.org"
 PAGE_WIDTH = 1040  # the centred column, in pixels
-TEXT_WIDTH = 680  # running text stays at a readable line length
+TEXT_WIDTH = 760  # running text stays at a readable line length
 DAY = dt.timedelta(days=1)
 TOPIC_SUGGESTIONS = 30
 # Fixed map settings: users only choose topics and institutions.
@@ -354,15 +355,15 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
         horizontal=True, horizontal_alignment="distribute", vertical_alignment="bottom"
     ):
         st.title("epistemap", anchor=False, width="content")
-        st.markdown(f"[Methods]({METHODS})", width="content")
-    with st.container(gap="xsmall"):
+        st.markdown(f"[Methods]({METHODS})&emsp;[Data]({DATA})", width="content")
+    with st.container(gap="medium"):
         st.markdown(
-            "**Find researchers who share your interests, across disciplines and universities.**",
+            "**Find researchers who share your interests, across disciplines and universities**",
             width=TEXT_WIDTH,
         )
         st.markdown(
-            "Pick a topic to map the people who work on it, using open data from "
-            "[OpenAlex](https://openalex.org).",
+            "Pick a topic to see who works on it, at your university or worldwide, and whose "
+            "interests overlap.",
             width=TEXT_WIDTH,
         )
     st.space("small")
