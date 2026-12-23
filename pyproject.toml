@@ -1,7 +1,7 @@
 [project]
 name = "epistemap"
 version = "0.1.0"
-description = "Network maps of knowledge clusters, built on OpenAlex"
+description = "Maps of researchers who share interests, built on OpenAlex"
 requires-python = ">=3.12"
 
 [tool.ruff]

@@ -14,6 +14,7 @@ from tests import synthetic as syn
 APP = str(Path(__file__).parent.parent / "streamlit_app.py")
 AUTHORS = syn.authors()
 SITE = "https://epistemap.github.io"
+README = "https://github.com/epistemap/epistemap.github.io#readme"
 
 
 @pytest.fixture(autouse=True)
@@ -61,55 +62,50 @@ def shared_link(at: AppTest) -> str:
     return at.get("code")[0].proto.code_text
 
 
-def test_first_visit_shows_two_pickers_and_examples():
+def test_first_visit_shows_two_pickers_and_little_else():
     at = app()
     assert not at.exception
     assert at.title[0].value == "epistemap"
     topics, institutions = pickers(at)
     assert (topics["label"], institutions["label"]) == ("Topics", "Institutions (optional)")
-    assert "any of them" in topics["hint"]  # several topics widen the map
+    assert "widen the map" in topics["hint"]  # several topics mean any of them
     assert "one or more" in institutions["hint"]  # several institutions are allowed
-    assert at.markdown[1].value == "**Find researchers who share your interests.**"
-    steps = at.markdown[3].value
-    assert steps.startswith("1. Choose one or more topics.") and "3. Select **Build map**" in steps
+    said = [text.value for text in at.markdown]
+    assert said[1] == (
+        "**Find researchers who share your interests, across disciplines and universities.**"
+    )
+    assert len(said) == 3  # the Methods link, the purpose, and one line on what to do
     assert not topics["chosen"] and not institutions["chosen"]
     assert not at.multiselect and not at.selectbox and not at.text_input
     assert not at.sidebar.children
-    assert at.button(key="build-map").disabled
-    assert "Choose at least one topic" in at.caption[0].value
+    assert at.button(key="build-map").disabled and len(at.button) == 1
+    assert [note.value for note in at.caption] == ["Choose at least one topic."]
     assert not at.tabs and not at.query_params
-    assert [button.label for button in at.button][1:] == [
-        "Misinformation and Its Impacts · University of Amsterdam",
-        "Misinformation and Its Impacts · University of Oxford",
-        "Political Conflict and Governance · worldwide",
-    ]
     assert parts(at, "epistemap_host") == [{"site": SITE, "query": ""}]
 
 
-def test_every_state_links_to_methods_privacy_and_the_data_source():
+def test_every_state_links_to_the_readme_and_names_the_data_source():
     for at in (app(), app(topics="T11147", inst="I1")):
-        header = at.markdown[0].value
-        assert f"{SITE}/methods.html" in header and f"{SITE}/privacy.html" in header
-        footer = at.caption[-1].value
-        assert "[OpenAlex](https://openalex.org), an open catalogue of research (CC0)" in footer
-        assert f"{SITE}/methods.html" in footer and f"{SITE}/privacy.html" in footer
-        assert "github.com/epistemap" in footer
+        assert at.markdown[0].value == f"[Methods]({README})"
+        assert "[OpenAlex](https://openalex.org)" in at.markdown[2].value
+        assert not any("privacy" in text.value.lower() for text in [*at.markdown, *at.caption])
 
 
-def test_an_example_builds_a_map_in_one_click():
-    at = app()
-    at.button(key="example-0").click().run()
+def test_removing_every_topic_returns_to_the_first_screen():
+    at = app(topics="T11147", inst="I1")
+    assert at.tabs and at.query_params == {"topics": "T11147", "inst": "I1"}
+    at = tell(at, "topic", removed="T11147")
     assert not at.exception
-    assert at.session_state["topics"] == ["T11147"]
-    assert at.session_state["inst"] == ["I887064364"]
-    assert at.query_params == {"topics": "T11147", "inst": "I887064364"}
-    assert at.header[0].value == "Misinformation and Its Impacts · University of Amsterdam"
-    assert [tab.label for tab in at.tabs] == ["Map", "Researchers", "Connections"]
-    assert not at.button(key="build-map").disabled
-    assert len(at.button) == 1  # the examples make way for the map
-    assert not any(
-        "Choose one or more topics" in text.value for text in at.markdown
-    )  # and the steps
+    assert not at.tabs and not at.header  # no map is left behind without a topic
+    assert at.button(key="build-map").disabled
+    assert [note.value for note in at.caption] == ["Choose at least one topic."]
+    assert not at.query_params
+    assert parts(at, "epistemap_host") == [{"site": SITE, "query": ""}]
+    assert at.session_state["inst"] == ["I1"]  # the institution is kept for the next map
+
+    at = tell(at, "topic", picked="T11147")
+    at.button(key="build-map").click().run()
+    assert at.header[0].value == "Misinformation and Its Impacts · University of Example"
 
 
 def test_shared_link_draws_an_institution_map():
@@ -123,15 +119,11 @@ def test_shared_link_draws_an_institution_map():
     ]
     assert at.header[0].value == "Misinformation and Its Impacts · University of Example"
     assert [tab.label for tab in at.tabs] == ["Map", "Researchers", "Connections"]
-    intro = at.tabs[0].markdown[0].value
+    intro = at.tabs[0].caption[0].value
     assert "Each dot is a researcher" in intro
-    assert "does not mean they have worked together" in intro  # said in the open, not tucked away
-    guide = at.tabs[0].expander[0]
-    assert guide.label == "How to read the map"
-    assert "0 (nothing in common) to 1 (the same mix of interests)" in guide.markdown[0].value
-    assert "up to 150 researchers" in guide.markdown[0].value
-    assert "Select a name" in at.tabs[1].markdown[0].value
-    assert "Each row is one line on the map" in at.tabs[2].markdown[0].value
+    assert "may never have worked together" in intro  # said in the open, not tucked away
+    assert not at.expander and not at.tabs[1].markdown and not at.tabs[1].caption
+    assert "0 (nothing in common) to 1 (the same interests)" in at.tabs[2].caption[0].value
 
     (payload,) = parts(at, "epistemap_network")
     result_elements = [
@@ -178,7 +170,7 @@ def test_shared_link_draws_an_institution_map():
     people = {row[0][1] for row in researchers["rows"]}
     assert all(a[1] in people and b[1] in people and shared for a, b, _, shared in links["rows"])
 
-    assert at.caption[1].value == f"30 researchers · {len(payload['edges'])} connections · 3 groups"
+    assert at.caption[0].value == f"30 researchers · {len(payload['edges'])} connections · 3 groups"
     assert [button.proto.label for button in at.get("download_button")] == [
         "Download researchers (CSV)",
         "Download connections (CSV)",
@@ -229,10 +221,12 @@ def test_build_map_submits_both_filters_together(monkeypatch):
     assert at.session_state["inst"] == ["I887064364", "I1"]
     assert [chip["id"] for chip in pickers(at)[1]["chosen"]] == ["I887064364", "I1"]
     assert not at.button(key="build-map").disabled
+    assert at.button(key="build-map").proto.type == "primary"  # there is something to build
     assert not at.tabs and not at.query_params and not calls
 
     at.button(key="build-map").click().run()
     assert not at.exception
+    assert at.button(key="build-map").proto.type == "secondary"  # the map is up to date
     assert calls == [(["T11147"], ("I1", "I887064364"))]
     assert len(tables(at)[0]["rows"]) == 30
     assert at.header[0].value == "Misinformation and Its Impacts · 2 institutions"
@@ -291,7 +285,8 @@ def test_removing_picks_keeps_the_last_results_until_the_next_build(monkeypatch)
     assert at.session_state["inst"] == ["I2"]
     at = tell(at, "institution", removed="I2")
     assert not at.session_state["inst"]
-    assert "still shows your earlier choice" in at.caption[0].value
+    assert at.caption[0].value == "Select Build map to update the map below."
+    assert at.button(key="build-map").proto.type == "primary"
     assert at.query_params == {"topics": "T11147,T10557", "inst": "I1,I2"}
     assert tables(at) == previous_tables
     assert shared_link(at) == previous_link
@@ -340,7 +335,6 @@ def test_a_map_without_links_reports_eligible_researchers(monkeypatch):
     assert not at.tabs
     assert "no two of them have enough other interests in common" in at.info[0].value
     assert "remove an institution" in at.info[0].value  # what to try next
-    assert "OpenAlex" in at.caption[-1].value  # the footer stays
 
 
 def test_a_search_without_researchers_says_so(monkeypatch):
@@ -370,7 +364,6 @@ def test_openalex_trouble_is_explained_without_a_traceback(monkeypatch, failure,
     assert not at.exception and not at.tabs
     assert said in at.error[0].value
     assert not at.button(key="build-map").disabled  # trying again is one click
-    assert "OpenAlex" in at.caption[-1].value
 
 
 @pytest.mark.parametrize(
@@ -403,4 +396,3 @@ def test_missing_lists_say_what_to_do(monkeypatch):
     assert not at.exception
     assert "update_lists.ipynb" in at.error[0].value
     assert not parts(at, "epistemap_picker")
-    assert "OpenAlex" in at.caption[-1].value
