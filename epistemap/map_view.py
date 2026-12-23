@@ -11,11 +11,13 @@ _MAP = st.components.v2.component(
         <section class="network" aria-label="Researcher network">
           <div class="toolbar">
             <div class="finder">
-              <label for="find">Find a researcher on this map</label>
+              <label for="find">Find a researcher</label>
               <div class="find-field">
                 <input id="find" type="text" role="combobox" aria-autocomplete="list"
                        aria-expanded="false" aria-controls="found" autocomplete="off"
                        autocapitalize="off" spellcheck="false" placeholder="Type a name">
+                <button type="button" class="wipe" aria-label="Clear the search"
+                        hidden>×</button>
                 <ul class="found" id="found" role="listbox" aria-label="Researchers on this map"
                     hidden></ul>
               </div>
@@ -29,13 +31,12 @@ _MAP = st.components.v2.component(
                       title="Fit the network to the view (0)">Fit</button>
             </div>
           </div>
-          <p class="hint"></p>
           <div class="plot">
             <svg width="100%" height="100%" role="group" tabindex="0"
                  aria-label="Map of researchers connected by similar research interests.
                  Press Tab to reach the researchers, then use the arrow keys to move between
-                 them and Enter to open a researcher's OpenAlex page. With the map itself
-                 focused, the arrow keys move it, and plus, minus and zero zoom. The
+                 them and Enter to select one and list their closest matches. With the map
+                 itself focused, the arrow keys move it, and plus, minus and zero zoom. The
                  Researchers and Connections tabs hold the same information as tables.">
               <g class="layout">
                 <g class="edges" aria-hidden="true"></g>
@@ -55,7 +56,7 @@ _MAP = st.components.v2.component(
             </div>
             <p class="about"></p>
             <p class="scale">Most similar first. Similarity runs from 0 (nothing in common) to 1
-              (the same mix of interests). Select a name to move to that researcher.</p>
+              (the same interests).</p>
             <ol aria-labelledby="matches-title"></ol>
           </div>
           <div class="legend">
@@ -87,7 +88,8 @@ _MAP = st.components.v2.component(
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 8px 16px;
-            padding: 10px 12px 0 16px;
+            padding: 10px 12px 10px 16px;
+            border-bottom: 1px solid var(--rule);
             font-size: .8125rem;
         }
         .finder {
@@ -104,7 +106,7 @@ _MAP = st.components.v2.component(
             box-sizing: border-box;
             width: 100%;
             height: 36px;
-            padding: 0 10px;
+            padding: 0 38px 0 10px;
             border: 1px solid var(--edge);
             border-radius: var(--st-base-radius, 4px);
             background: var(--paper);
@@ -118,6 +120,23 @@ _MAP = st.components.v2.component(
             box-shadow: 0 0 0 1px var(--ink);
         }
         .find-field input::placeholder { color: var(--muted); opacity: 1; }
+        .wipe {
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            border: 0;
+            border-radius: var(--st-base-radius, 4px);
+            background: none;
+            color: var(--muted);
+            font: inherit;
+            font-size: 1.25rem;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .wipe:hover { color: var(--ink); background: var(--panel); }
         .found {
             position: absolute;
             z-index: 5;
@@ -138,7 +157,7 @@ _MAP = st.components.v2.component(
             font-size: .875rem;
             line-height: 1.35;
         }
-        .found[hidden], .matches[hidden] { display: none; }
+        .found[hidden], .matches[hidden], .wipe[hidden] { display: none; }
         .found li { padding: 6px 10px; border-radius: 3px; cursor: pointer; }
         .found li[aria-selected="true"] {
             background: var(--panel);
@@ -146,13 +165,6 @@ _MAP = st.components.v2.component(
         }
         .found li.note { color: var(--muted); cursor: default; }
         .found .detail { display: block; font-size: .8125rem; color: var(--muted); }
-        .hint {
-            margin: 0;
-            padding: 8px 16px 10px;
-            border-bottom: 1px solid var(--rule);
-            font-size: .8125rem;
-            color: var(--muted);
-        }
         .unseen {
             position: absolute;
             width: 1px;
@@ -184,13 +196,13 @@ _MAP = st.components.v2.component(
         }
         .plot { position: relative; height: clamp(340px, 64dvh, 680px); overflow: hidden; }
         svg { display: block; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; }
-        svg.dragging, svg.dragging a { cursor: grabbing; }
+        svg.dragging, svg.dragging .node { cursor: grabbing; }
         .edges, .group-edges, .neighbors { fill: none; pointer-events: none; }
         .edges { stroke: color-mix(in srgb, var(--ink) 28%, var(--paper)); opacity: .8; }
         .group-edges { stroke: var(--muted); stroke-width: 1px; }
         .group-edges.strong { stroke: var(--ink); stroke-width: 1.25px; }
         .neighbors { stroke: var(--ink); stroke-width: 1.5px; }
-        .nodes a { cursor: pointer; outline: none; }
+        .node { cursor: pointer; outline: none; }
         .node-hit { fill: transparent; r: calc(max(12px, var(--radius)) / var(--scale)); }
         .node-dot {
             r: calc((var(--radius) + 1px) / var(--scale));
@@ -198,13 +210,13 @@ _MAP = st.components.v2.component(
             stroke-width: 2px;
             vector-effect: non-scaling-stroke;
         }
-        .nodes a:hover .node-dot, .nodes a:focus-visible .node-dot, .nodes a.active .node-dot {
+        .node:hover .node-dot, .node:focus-visible .node-dot, .node.active .node-dot {
             stroke: var(--ink);
         }
-        .nodes a:focus-visible .node-dot, .nodes a.picked .node-dot { stroke-width: 3px; }
-        .nodes a.picked .node-dot { stroke: var(--ink); }
+        .node:focus-visible .node-dot, .node.picked .node-dot { stroke-width: 3px; }
+        .node.picked .node-dot { stroke: var(--ink); }
         .lit .edges { opacity: .25; }
-        .lit .nodes a.dim { opacity: .16; }
+        .lit .node.dim { opacity: .16; }
         .tooltip {
             position: absolute;
             max-width: min(280px, calc(100% - 16px));
@@ -246,6 +258,7 @@ _MAP = st.components.v2.component(
             align-items: baseline;
             gap: 0 12px;
         }
+        .where { display: block; font-size: .8125rem; color: var(--muted); }
         .matches li button {
             justify-self: start;
             min-height: 28px;
@@ -337,11 +350,6 @@ _MAP = st.components.v2.component(
             const legend = parentElement.querySelector(".legend ul");
             const controls = [...parentElement.querySelectorAll("[data-zoom]")];
             const groupEdges = svg.querySelector(".group-edges");
-            parentElement.querySelector(".hint").textContent = matchMedia("(hover: none)").matches
-                ? "Tap a dot or a line for details. Tap a dot again to open that researcher’s "
-                    + "OpenAlex page."
-                : "Point at a dot or a line for details. Select a dot to open that researcher’s "
-                    + "OpenAlex page.";
             const records = new Map(
                 data.nodes.map(node => [node.id, { ...node, lines: [], ties: [] }])
             );
@@ -367,6 +375,8 @@ _MAP = st.components.v2.component(
             for (const node of records.values()) {
                 node.near = new Set(node.ties.map(({ other }) => other));
             }
+            // Name each match's institution only where the map spans more than one.
+            const mixed = new Set(data.nodes.map(node => node.affiliations)).size > 1;
             edges.replaceChildren(...Array.from(paths, ([width, lines]) =>
                 svgElement("path", {
                     d: lines.join(" "), "stroke-width": width,
@@ -388,7 +398,7 @@ _MAP = st.components.v2.component(
                 text.textContent = label;
                 button.append(swatch, text);
                 button.onclick = () => {
-                    find.value = "";
+                    fill("");
                     show(lit === color ? null : color, null);
                 };
                 item.append(button);
@@ -409,6 +419,7 @@ _MAP = st.components.v2.component(
                         : lit === null || node.color === lit;
                     node.link.classList.toggle("dim", !kept);
                     node.link.classList.toggle("picked", node === person);
+                    node.link.setAttribute("aria-pressed", String(node === person));
                 }
                 const lines = person ? person.lines : segments
                     .filter(({ a, b }) => lit !== null && a.color === lit && b.color === lit)
@@ -458,6 +469,14 @@ _MAP = st.components.v2.component(
                         choose(other);
                         panelTitle.focus();  // the list was redrawn: land on its new heading
                     };
+                    const who = document.createElement("div");
+                    who.append(name);
+                    if (mixed && other.affiliations) {
+                        const where = document.createElement("span");
+                        where.className = "where";
+                        where.textContent = other.affiliations;
+                        who.append(where);
+                    }
                     const score = document.createElement("span");
                     score.className = "score";
                     const word = document.createElement("span");
@@ -467,20 +486,19 @@ _MAP = st.components.v2.component(
                     const why = document.createElement("span");
                     why.className = "why";
                     why.textContent = shared;
-                    row.append(name, score, why);
+                    row.append(who, score, why);
                     return row;
                 }));
             }
             panel.querySelector(".clear").onclick = () => {
-                find.value = "";
-                show(null, null);
-                say("Highlight cleared.");
+                clear();
                 find.focus();
             };
 
             // Find a researcher by name among those on the map; nothing leaves the browser.
             const find = parentElement.querySelector("#find");
             const found = parentElement.querySelector(".found");
+            const wipe = parentElement.querySelector(".wipe");
             const status = parentElement.querySelector(".status");
             const people = Array.from(records.values(), node => ({ node, key: fold(node.name) }));
             let hits = [], marked = -1;
@@ -488,6 +506,22 @@ _MAP = st.components.v2.component(
             function say(text) {
                 status.textContent = "";
                 requestAnimationFrame(() => { status.textContent = text; });
+            }
+
+            // The box always names the highlighted researcher, or holds a search in progress.
+            function fill(text) {
+                find.value = text;
+                wipe.hidden = !text;
+            }
+
+            // Back to the full map.
+            function clear() {
+                closeFound();
+                fill("");
+                if (person || lit !== null) {
+                    show(null, null);
+                    say("Highlight cleared. The full map is showing.");
+                }
             }
 
             function closeFound() {
@@ -567,7 +601,7 @@ _MAP = st.components.v2.component(
             }
 
             function choose(node) {
-                find.value = node.name;
+                fill(node.name);
                 show(null, node);
                 reach(node);
                 const [x, y] = locate(node);
@@ -581,10 +615,24 @@ _MAP = st.components.v2.component(
                     : "connections are"} listed below the map.`);
             }
 
-            find.value = "";
+            fill("");
             closeFound();
-            find.oninput = search;
+            find.oninput = () => {
+                wipe.hidden = !find.value;
+                // Editing or deleting the name lets go of that researcher.
+                const released = person && find.value !== person.name;
+                if (released) show(null, null);
+                search();
+                if (released && !find.value.trim()) {
+                    say("Highlight cleared. The full map is showing.");
+                }
+            };
             find.onblur = closeFound;
+            wipe.onmousedown = event => event.preventDefault();  // keep the cursor in the box
+            wipe.onclick = () => {
+                clear();
+                find.focus();
+            };
             found.onmousedown = event => event.preventDefault();  // keep the cursor in the box
             find.onkeydown = event => {
                 const { key } = event;
@@ -602,11 +650,7 @@ _MAP = st.components.v2.component(
                         event.stopPropagation();
                         closeFound();
                     } else if (find.value || person) {
-                        find.value = "";
-                        if (person) {
-                            show(null, null);
-                            say("Highlight cleared.");
-                        }
+                        clear();
                     }
                 }
             };
@@ -619,6 +663,7 @@ _MAP = st.components.v2.component(
             const maxSpan = Math.max(xMax - xMin, yMax - yMin, 1);
             let width = 0, height = 0, fitScale = 1, zoom = 1, dx = 0, dy = 0;
             let pointer = null, dragged = false, activeNode = null, activeEdge = null;
+            let touch = false;  // whether the last press came from a finger
             let current = null;  // the one researcher that Tab reaches
             let hoverFrame = 0;
 
@@ -701,22 +746,19 @@ _MAP = st.components.v2.component(
             nodes.replaceChildren(...Array.from(records.values(), node => {
                 const count = node.works === 1 ? "publication" : "publications";
                 const ties = node.lines.length === 1 ? "connection" : "connections";
-                const link = svgElement("a", {
+                const link = svgElement("g", {
+                    class: "node",
+                    role: "button",
+                    "aria-pressed": "false",
                     "aria-label": [
                         node.affiliations ? `${node.name}, ${node.affiliations}` : node.name,
                         `${node.works} ${count} on your topics`,
                         `Group: ${node.community}`,
                         `${node.lines.length} ${ties}`,
-                        "Opens their OpenAlex page in a new tab",
                     ].join(". "),
-                    target: "_blank",
-                    rel: "noopener noreferrer",
                     tabindex: "-1",
                 });
                 node.link = link;
-                if (/^A[0-9]+$/.test(node.id)) {
-                    link.setAttribute("href", `https://openalex.org/${node.id}`);
-                }
                 link.style.setProperty("--radius", `${node.radius}px`);
                 link.append(
                     svgElement("circle", { cx: node.x, cy: node.y, class: "node-hit" }),
@@ -728,15 +770,12 @@ _MAP = st.components.v2.component(
                     if (event.pointerType !== "touch") showTip(node);
                 };
                 link.onpointerleave = event => {
-                    // A lifted finger also "leaves"; its tooltip stays for the second tap.
                     if (event.pointerType !== "touch" && activeNode === node) hideTip();
                 };
-                link.onclick = event => {
-                    // A finger cannot hover: the first tap names the dot, the second opens it.
-                    if (event.pointerType === "touch" && activeNode !== node) {
-                        event.preventDefault();
-                        showTip(node);
-                    }
+                link.onclick = () => {
+                    if (dragged) return;  // the end of a drag is not a choice
+                    if (touch) hideTip();  // the list under the map names the dot a finger chose
+                    toggle(node);
                 };
                 link.onfocus = () => {
                     reach(node);
@@ -755,6 +794,12 @@ _MAP = st.components.v2.component(
                 };
                 return link;
             }));
+
+            // Selecting a researcher highlights them; selecting them again lets go.
+            function toggle(node) {
+                if (person === node) clear();
+                else choose(node);
+            }
 
             function reach(node) {
                 current?.link.setAttribute("tabindex", "-1");
@@ -843,6 +888,7 @@ _MAP = st.components.v2.component(
                     event.clientX - rect.left - width / 2, event.clientY - rect.top - height / 2);
             }, { signal: events.signal, passive: false });
             bind(svg, "pointerdown", event => {
+                touch = event.pointerType === "touch";
                 if (!event.isPrimary || event.button !== 0) return;
                 cancelAnimationFrame(hoverFrame);
                 dragged = false;
@@ -852,7 +898,7 @@ _MAP = st.components.v2.component(
                 if (!pointer) {
                     cancelAnimationFrame(hoverFrame);
                     if (!event.buttons && event.pointerType !== "touch"
-                        && !event.target.closest(".nodes a")) {
+                        && !event.target.closest(".node")) {
                         const { clientX, clientY } = event;
                         hoverFrame = requestAnimationFrame(() => hoverEdge(clientX, clientY));
                     }
@@ -885,11 +931,13 @@ _MAP = st.components.v2.component(
             });
             bind(svg, "dragstart", event => event.preventDefault());
             bind(svg, "click", event => {
-                if (dragged && event.detail) event.preventDefault();
-                else if (event.pointerType === "touch" && !event.target.closest(".nodes a")) {
+                if (dragged || event.target.closest(".node")) return;
+                if (touch) {
                     hideTip();
                     hoverEdge(event.clientX, event.clientY);
                 }
+                // A click on empty space, not on a line, brings back the full map.
+                if (!activeEdge && (person || lit !== null)) clear();
             });
             bind(svg, "keydown", event => {
                 if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -897,8 +945,11 @@ _MAP = st.components.v2.component(
                 const zooms = { "+": 1.35, "=": 1.35, "-": 1 / 1.35, "_": 1 / 1.35 };
                 const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0],
                     ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
-                const onNode = event.target.closest(".nodes a");
-                if (zooms[key] || key === "0") {
+                const onNode = event.target.closest(".node");
+                if (onNode && (key === "Enter" || key === " ")) {
+                    event.preventDefault();
+                    toggle(current);
+                } else if (zooms[key] || key === "0") {
                     event.preventDefault();
                     if (key === "0") fit();
                     else step(zooms[key]);

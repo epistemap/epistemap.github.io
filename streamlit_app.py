@@ -1,4 +1,4 @@
-"""epistemap: network maps of knowledge clusters, from OpenAlex author records."""
+"""epistemap: maps of researchers who share interests, from OpenAlex author records."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ st.set_page_config(
     page_title="Epistemap · Researcher network maps", page_icon=":material/hub:", layout="wide"
 )
 SITE = "https://epistemap.github.io"
-SOURCE = "https://github.com/epistemap/epistemap.github.io"
+METHODS = "https://github.com/epistemap/epistemap.github.io#readme"  # the README explains it all
 PAGE_WIDTH = 1040  # the centred column, in pixels
 TEXT_WIDTH = 680  # running text stays at a readable line length
 DAY = dt.timedelta(days=1)
@@ -39,12 +39,6 @@ MIN_WORKS = 2  # works on the chosen topics, from the person's own OpenAlex reco
 MAX_NODES = 150  # people on the map, most works on the topics first
 LINKS = 5  # each person's most similar colleagues
 MIN_SIM = 0.15  # weakest topic similarity drawn as a link
-# One-click maps for a first visit: (topics, institutions). Shown only if the lists have them.
-EXAMPLES = [
-    (("T11147",), ("I887064364",)),
-    (("T11147",), ("I40120149",)),
-    (("T10070",), ()),
-]
 
 
 def _api_key() -> str | None:
@@ -68,16 +62,6 @@ def shipped(name: str) -> tuple[dict[str, dict], lists.Finder]:
     rows = lists.load_list(name)
     finder = lists.topic_finder if name == "topics" else lists.institution_finder
     return {row["id"]: row for row in rows}, finder(rows)
-
-
-@st.cache_data(show_spinner=False)
-def lists_updated() -> str:
-    """When the shipped lists were downloaded, e.g. '20 December 2026'; '' if unknown."""
-    try:
-        day = dt.date.fromisoformat(lists.load_info().get("updated", ""))
-    except ValueError:
-        return ""
-    return f"{day.day} {day:%B %Y}"
 
 
 @st.cache_data(ttl=30 * DAY, show_spinner=False)
@@ -171,10 +155,7 @@ def pickers() -> None:
         picked, removed = picker(
             "topic-picker",
             label="Topics",
-            hint=(
-                f"Type a research area or keyword. Add up to {MAX_TOPICS}: the map shows "
-                "researchers working on any of them."
-            ),
+            hint="Type a research area or keyword. More topics widen the map.",
             placeholder="Search topics",
             noun="topic",
             chosen=[(t, topic_name(t)) for t in topics],
@@ -190,10 +171,7 @@ def pickers() -> None:
         picked, removed = picker(
             "institution-picker",
             label="Institutions (optional)",
-            hint=(
-                "Optional. Add one or more universities or institutes, or leave empty to look "
-                "worldwide."
-            ),
+            hint="Add one or more, or leave empty to look worldwide.",
             placeholder="Search institutions",
             noun="institution",
             chosen=[(i, inst_label(i)) for i in institutions],
@@ -213,32 +191,13 @@ def pickers() -> None:
         st.rerun()
 
 
-def open_example(topics: tuple[str, ...], institutions: tuple[str, ...]) -> None:
-    st.session_state["topics"], st.session_state["inst"] = list(topics), list(institutions)
-    st.session_state["submitted_scope"] = (topics, institutions)
+def build_map() -> None:
+    """Runs before the page is drawn again, so the button and the map agree."""
+    st.session_state["submitted_scope"] = (
+        tuple(st.session_state["topics"]),
+        tuple(st.session_state["inst"]),
+    )
     st.session_state.pop("map_result", None)
-
-
-def examples() -> None:
-    """A first visit starts with maps that take one click."""
-    ready = [
-        (topics, institutions)
-        for topics, institutions in EXAMPLES
-        if all(t in TOPICS for t in topics) and all(i in INSTITUTIONS for i in institutions)
-    ]
-    if not ready:
-        return
-    st.space("small")
-    st.caption("Or open an example map")
-    with st.container(horizontal=True):
-        for n, (topics, institutions) in enumerate(ready):
-            place = inst_name(institutions[0]) if institutions else "worldwide"
-            st.button(
-                f"{topic_name(topics[0])} · {place}",
-                key=f"example-{n}",
-                on_click=open_example,
-                args=(topics, institutions),
-            )
 
 
 # The results -----------------------------------------------------------------------
@@ -283,10 +242,6 @@ def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -
         with st.popover("Share", icon=":material/link:"):
             st.markdown("**Link to this map**")
             st.code(link, language=None, wrap_lines=True)
-            st.caption(
-                "Anyone opening this link sees a map of the same topics and institutions. It can "
-                "change a little as OpenAlex adds publications."
-            )
     groups = len({group for _, group in graph.nodes(data="community")})
     heading.caption(
         f"{counted(graph.number_of_nodes(), 'researcher')} · "
@@ -296,31 +251,12 @@ def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -
 
     map_tab, people_tab, links_tab = st.tabs(["Map", "Researchers", "Connections"])
     with map_tab:
-        st.markdown(
-            "Each dot is a researcher; a bigger dot means more publications on your topics. "
-            "A line joins two researchers whose other interests are similar. It does not mean "
-            "they have worked together. Colours show groups with similar interests.",
+        st.caption(
+            "Each dot is a researcher; larger dots have more publications on your topics. A line "
+            "joins two people with similar interests, who may never have worked together. Select "
+            "a dot to see that person’s closest matches.",
             width=TEXT_WIDTH,
         )
-        with st.expander("How to read the map", icon=":material/info:"):
-            st.markdown(
-                "- **Dots** are researchers. A bigger dot means more publications on your "
-                "topics.\n"
-                "- **Lines** join two researchers whose other research interests overlap. To "
-                "see whether they have worked together, look at the publications on their "
-                "OpenAlex pages.\n"
-                "- **Similarity** is a score from 0 (nothing in common) to 1 (the same mix of "
-                "interests). Interests that few researchers share count for more.\n"
-                "- **Colours** mark groups of researchers with similar interests. The legend "
-                "names each group by what sets it apart; select a group there to highlight "
-                "it.\n"
-                f"- **Who is shown**: up to {MAX_NODES} researchers, those with the most "
-                "publications on your topics first, and only those connected to at least one "
-                "other. The map may not include everyone who works on these topics.\n"
-                "- **Find a researcher** by typing a name above the map. Their closest "
-                "matches are listed below it.\n\n"
-                f"The [methods page]({SITE}/methods.html) explains each step."
-            )
         show_network(graph, link)
     with people_tab:
         show_people(graph, link)
@@ -330,12 +266,6 @@ def results(topics: tuple[str, ...], institutions: tuple[str, ...], link: str) -
 
 def show_people(graph: nx.Graph, link: str) -> None:
     people = nw.node_table(graph)
-    st.markdown(
-        "Select a name to open that researcher’s page on OpenAlex, which lists their "
-        "publications. The institution is the one named on their most recent publications, so "
-        "a recent move may not show yet.",
-        width=TEXT_WIDTH,
-    )
     show_table(
         "researcher-table",
         caption="Researchers on the map",
@@ -374,9 +304,9 @@ def show_people(graph: nx.Graph, link: str) -> None:
 
 def show_links(graph: nx.Graph, link: str) -> None:
     links = nw.edge_table(graph)
-    st.markdown(
-        "Each row is one line on the map: two researchers and the interests they have most "
-        "in common. Similarity runs from 0 (nothing in common) to 1 (the same mix of interests).",
+    st.caption(
+        "One row for each line on the map. Similarity runs from 0 (nothing in common) to 1 (the "
+        "same interests).",
         width=TEXT_WIDTH,
     )
     show_table(
@@ -417,17 +347,6 @@ def show_links(graph: nx.Graph, link: str) -> None:
     )
 
 
-def footer() -> None:
-    source = "Data from [OpenAlex](https://openalex.org), an open catalogue of research (CC0)"
-    if day := lists_updated():
-        source += f", topic and institution lists updated {day}"
-    st.space("medium")
-    st.caption(
-        f"{source} · [Methods]({SITE}/methods.html) · [Privacy]({SITE}/privacy.html) · "
-        f"[Source code]({SOURCE})"
-    )
-
-
 # The page ----------------------------------------------------------------------------
 query = ""
 with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH):
@@ -435,14 +354,15 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
         horizontal=True, horizontal_alignment="distribute", vertical_alignment="bottom"
     ):
         st.title("epistemap", anchor=False, width="content")
-        st.markdown(
-            f"[Methods]({SITE}/methods.html) · [Privacy]({SITE}/privacy.html)", width="content"
-        )
+        st.markdown(f"[Methods]({METHODS})", width="content")
     with st.container(gap="xsmall"):
-        st.markdown("**Find researchers who share your interests.**", width=TEXT_WIDTH)
         st.markdown(
-            "Pick a topic to see who works on it, at your university or worldwide, and whose "
-            "interests overlap.",
+            "**Find researchers who share your interests, across disciplines and universities.**",
+            width=TEXT_WIDTH,
+        )
+        st.markdown(
+            "Pick a topic to map the people who work on it, using open data from "
+            "[OpenAlex](https://openalex.org).",
             width=TEXT_WIDTH,
         )
     st.space("small")
@@ -466,29 +386,26 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
             "submitted_scope", (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
         )
 
-        if not st.session_state["submitted_scope"][0]:  # no map yet: say how to get one
-            st.markdown(
-                "1. Choose one or more topics.\n"
-                "2. Add institutions, or leave them out to look worldwide.\n"
-                "3. Select **Build map**.\n\n"
-                "Topics are research areas from OpenAlex, an open catalogue of research. Type a "
-                "keyword, such as “fake news”, to find the closest ones.",
-                width=TEXT_WIDTH,
-            )
         pickers()
         draft = (tuple(st.session_state["topics"]), tuple(st.session_state["inst"]))
+        if not draft[0] and st.session_state["submitted_scope"][0]:
+            st.session_state["submitted_scope"] = ((), ())  # no topic left: nothing to show
+            st.session_state.pop("map_result", None)
+        topics, submitted_institutions = st.session_state["submitted_scope"]
+        institutions = institution_ids(submitted_institutions)
+        changed = draft != (topics, institutions)
         with st.container(horizontal=True, vertical_alignment="center"):
-            if st.button("Build map", key="build-map", type="primary", disabled=not draft[0]):
-                st.session_state["submitted_scope"] = draft
-                st.session_state.pop("map_result", None)
-            topics, submitted_institutions = st.session_state["submitted_scope"]
-            institutions = institution_ids(submitted_institutions)
+            st.button(
+                "Build map",
+                key="build-map",
+                type="primary" if changed else "secondary",  # dark while there is something to do
+                disabled=not draft[0],
+                on_click=build_map,
+            )
             if not draft[0]:
-                st.caption("Choose at least one topic to build a map.")
-            elif topics and draft != (topics, institutions):
-                st.caption(
-                    "The map below still shows your earlier choice. Select Build map to update it."
-                )
+                st.caption("Choose at least one topic.")
+            elif topics and changed:
+                st.caption("Select Build map to update the map below.")
 
         share = {"topics": ",".join(topics), "inst": ",".join(institutions)}
         share = {name: ids for name, ids in share.items() if ids}
@@ -499,7 +416,4 @@ with st.container(horizontal_alignment="center"), st.container(width=PAGE_WIDTH)
             st.space("small")
             with st.skeleton(height=560):
                 results(topics, institutions, f"{SITE}/?{query}")
-        else:
-            examples()
-    footer()
 tell_site(SITE, query)
