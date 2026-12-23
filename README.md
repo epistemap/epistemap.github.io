@@ -1,6 +1,6 @@
 # Epistemap
 
-**Find researchers who share your interests, across disciplines and universities.**
+**Find researchers who share your interests, across disciplines and universities**
 
 Epistemap draws a map of the people who publish on a topic and joins those whose wider research
 interests overlap. It compares what people publish on and nothing else: not their department,

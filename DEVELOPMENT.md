@@ -102,6 +102,7 @@ and `data/lists.json` together. Clear the notebook's outputs if you ran it inter
    in a private browser window. Check that the selected topics and institution appear in the app.
 
 The app's **Methods** link opens the README, and `docs/methods.html` forwards old links there.
+**Data** opens OpenAlex.
 
 For the public beta, ask researchers from different countries and fields to make an institution
 map, try the same topics worldwide, inspect the connections, and share the map. A useful report
